@@ -1,5 +1,6 @@
 const {test,expect}=require('@playwright/test');
 async function openCourse(page,{gps='success'}={}){
+ await page.route('https://oapi.map.naver.com/**',r=>r.abort('connectionrefused'));
  await page.addInitScript(({gps})=>{
   window.mapPoints=[];
   const map={setView(){return this},invalidateSize(){},fitBounds(){},remove(){},on(name,cb){if(name==='click')document.querySelector('#map').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();cb({latlng:{lat:37.56+(e.clientY-r.top)/100000,lng:126.97+(e.clientX-r.left)/100000}})})}};
