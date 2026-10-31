@@ -41,3 +41,11 @@ html,body{min-height:100%;min-height:-webkit-fill-available}body{padding-bottom:
 nav{bottom:0;padding:6px 4px max(14px,calc(env(safe-area-inset-bottom) + 8px))}nav button{min-height:56px;padding:8px 0}
 @media (display-mode:standalone){nav{padding-bottom:max(22px,calc(env(safe-area-inset-bottom) + 14px))}}
 .cc{border-color:var(--c)!important;color:var(--c)!important}.cc.on{background:var(--c)!important;color:#fff!important}
+.workout-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.workout-facts span,.workout-steps span{display:block;color:var(--mut);font-size:16px}
+.workout-facts b{font-size:23px}.workout-steps{padding-left:24px;margin:12px 0}
+.workout-steps li{padding:8px 0}.plan-preview{border-top:1px solid var(--line);margin-top:16px;padding-top:8px}
+button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+#stage{padding:12px;border-radius:12px;background:var(--bg);min-height:80px}
+#modal .card{max-height:calc(100dvh - 40px);overflow:auto}
+.card h3{font-size:20px}a{color:var(--pri)}

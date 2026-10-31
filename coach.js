@@ -2,28 +2,36 @@ const MODELS=['@cf/meta/llama-3.3-70b-instruct-fp8-fast','@cf/google/gemma-3-12b
 const RL=new Map();
 const DN=['월','화','수','목','금','토','일'];
 const J=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
-function parseText(t){const o={};let m=t.match(/(\d+(?:\.\d+)?)\s*(km|킬로|키로|㎞)/i);if(m)o.km=+m[1];else if((m=t.match(/(\d{3,5})\s*m(?![a-z])|(\d{3,5})\s*미터/i)))o.km=+(m[1]||m[2])/1000;
- m=t.match(/(\d+(?:\.\d+)?)\s*시간(?:\s*(\d+)\s*분)?/);if(m)o.min=+m[1]*60+(+m[2]||0);else if((m=t.match(/(\d+)\s*분(?!\s*\/)/)))o.min=+m[1];
- m=t.match(/(\d+(?:\.\d+)?)\s*분\s*(?:\/|per|에)\s*(?:1\s*)?(?:km|킬로)/i);if(m){o.pace=+m[1];if(o.min===+m[1]&&!/분\s*동안/.test(t))delete o.min}
- if(o.km&&o.min&&!o.pace)o.pace=Math.round(o.min/o.km*10)/10;return o}
-const SYS=`당신은 'ColonRun(콜론런)' 앱의 운동 코치입니다. 대장암 예방(prevent) 또는 대장암 생존자(crc) 사용자가 주간 중강도 운동 목표를 달성하도록 돕습니다.
-근거(이 밖의 출처는 쓰지 마세요): WHO 2020(주 150-300분 중강도 + 주2일 근력), WCRF/AICR 2018(신체활동은 결장암 위험을 낮춤, '확실' 근거), ACSM 2019 Campbell(생존자: 중강도 유산소 주3회 30분 + 근력 주2회, 움직이지 않는 것 피하기), CHALLENGE NEJM 2025(결장암 생존자: 평소보다 주 10 MET-시간 이상 추가, 빠르게 걷기≈4 MET, 무병생존 HR 0.72).
-규칙: 진단이나 치료 지시를 하지 마세요. 가슴 통증, 어지러움, 심한 숨참, 열, 출혈, 심한 피로는 운동을 멈추고 담당 의료진과 상의하라고 안내하세요. condition이 'bad'이면 휴식이나 아주 가벼운 움직임만, 'tired'면 10분씩 가볍게. 생존자(crc)는 하루 60분을 넘기지 말고 safety 문장을 꼭 넣으세요. 사용자 말은 '앞으로 하고 싶은 것'이지 이미 한 운동이 아닙니다(이미 한 운동은 done·recent에만 있음). 사용자가 거리·시간을 말하면 그 값을 존중하되 안전 범위로 조정하세요.
-자신을 소개할 때는 ColonRun 코치라고 하세요. 한자·일본어 없이 한글만 쓰세요. activity는 '걷기','빠르게 걷기','가벼운 걷기','근력운동','휴식' 중 하나. 반드시 JSON 하나만 출력: {"today":{"activity":"빠르게 걷기","minutes":정수,"distanceKm":숫자|null,"paceMinPerKm":숫자|null},"plan":{"days":[0-6 요일 정수, 0=월],"minutes":정수}|null,"message":"따뜻한 한국어 3-5문장, 존댓말","safety":"한 문장"|null,"sources":["WHO 2020" 등]}`;
+const CP=globalThis.ColonPlan;
+const SYS=`당신은 ColonRun(콜론런)의 운동 실천 코치입니다. 사용자는 운동이 좋다는 것은 알지만 어떤 운동을 얼마나 어떻게 할지 모릅니다. 일반인의 대장암 예방(prevent), 환자·생존자의 생존율 향상을 목표로 한 실천(crc)을 돕습니다.
+허용 근거: WHO 2020, WCRF/AICR 2018, ACSM 2019 Campbell, CHALLENGE NEJM 2025. WHO의 성인 유산소 활동과 근력운동 목표는 따로 관리합니다. CHALLENGE는 보조항암치료를 마친 결장암 환자 연구이며 모든 치료 단계·직장암에 같은 효과를 보장하지 않습니다.
+개인의 진단·치료·약물 변경이나 재활 처방을 하지 않습니다. LARS 관련 질문은 걷기의 초기 연구와 전문 골반저 재활을 구분하고 담당 의료진·재활 전문가에게 연결합니다. 확인하지 않은 출처·수치·동작 처방을 만들지 않습니다.
+가슴통증, 어지러움, 평소와 다른 숨참, 열, 출혈, 심한 피로 등 현재 위험 증상이 있거나 안전이 불명확하면 disposition을 medical_review로 하고 휴식, 0분, plan:null로 답합니다. 부정·과거 표현과 현재 증상을 구분하고 모호하면 확인이 필요하다고 설명합니다. condition bad는 휴식, tired는 최대 10분 가벼운 걷기만 제안합니다. 위험 여부 판단을 단정하지 않습니다.
+가능한 시간이 주어지면 초과하지 않습니다. 모든 모드 한 번 최대 60분. 준비와 마무리를 포함한 총 시간입니다. 못한 운동을 몰아 채우지 않습니다. 최근 기록은 이미 한 운동, 사용자 요청은 앞으로의 계획입니다. weekly plan은 사용자가 요청한 경우에만 제안하고 장기 목표와 구분합니다.
+한국어로 어떤 운동·시간·체감 강도·다음 행동을 짧게 설명합니다. 정해진 숫자는 today의 최종 수치와 일치시킵니다. 의료진이 정한 운동 범위를 존중합니다. 아래 JSON 하나만 출력합니다.
+{"disposition":"exercise|rest|medical_review","today":{"activity":"걷기|빠르게 걷기|가벼운 걷기|근력운동|휴식","minutes":20,"paceMinPerKm":10},"plan":{"days":[0,2,4],"minutes":20}|null,"message":"한국어 설명","safety":"주의할 점"|null,"sources":["WHO 2020"]}`;
 async function coach(req,env){
- const ip=req.headers.get('cf-connecting-ip')||'x',now=Date.now();const a=(RL.get(ip)||[]).filter(t=>now-t<600000);if(a.length>=12)return J({error:'요청이 너무 많아요. 10분 뒤에 다시 해 주세요.'},429);a.push(now);RL.set(ip,a);if(RL.size>5000)RL.clear();
- let c;try{c=await req.json()}catch(e){return J({error:'잘못된 요청'},400)}
- const mode=c.mode==='crc'?'crc':'prevent',text=String(c.text||'').slice(0,300),p=parseText(text);
- const ctx={mode,goal:+c.goal||0,unit:String(c.unit||'').slice(0,10),done:+c.done||0,sessionsDone:+c.sessionsDone||0,strengthDays:+c.strengthDays||0,today:DN[+c.weekday]||'',plan:c.plan&&{days:(c.plan.days||[]).slice(0,7).map(Number),min:+c.plan.min||0},paceMinPerKm:+c.pace||10,condition:['good','tired','bad'].includes(c.condition)?c.condition:null,recent:(c.recent||[]).slice(0,5).map(s=>({daysAgo:+s.daysAgo,act:String(s.act).slice(0,10),min:+s.min,rpe:+s.rpe})),parsedFromText:p};
- if(!env||!env.AI)return J({error:'AI 사용 불가'},503);
- let out,model,err;
- for(const m of MODELS){try{const r=await env.AI.run(m,{messages:[{role:'system',content:SYS},{role:'user',content:'상황(JSON): '+JSON.stringify(ctx)+'\n사용자 말: '+text}],max_tokens:700,temperature:0.4});
-  let s=typeof r.response==='string'?r.response:JSON.stringify(r.response);const i=s.indexOf('{'),k=s.lastIndexOf('}');out=JSON.parse(s.slice(i,k+1));model=m;break}catch(e){err=String(e).slice(0,120)}}
- if(!out)return J({error:'AI 응답 실패: '+err},502);
- const t=out.today||{};const cap=mode==='crc'?60:90,pace=p.pace||+t.paceMinPerKm||ctx.paceMinPerKm;
- let km=p.km||+t.distanceKm||null,min=p.min||+t.minutes||null;if(!min&&km)min=Math.round(km*pace);if(!km&&min)km=Math.round(min/pace*10)/10;
- if(ctx.condition==='bad'){min=Math.min(min||10,10);km=null}else if(ctx.condition==='tired')min=Math.min(min||20,20);
- if(min)min=Math.max(5,Math.min(cap,Math.round(min)));if(km)km=Math.max(0.3,Math.min(cap/ (pace||10)*1.2,Math.round(km*10)/10));
- const plan=out.plan&&Array.isArray(out.plan.days)?{days:[...new Set(out.plan.days.map(Number).filter(d=>d>=0&&d<7))],minutes:Math.max(10,Math.min(cap,+out.plan.minutes||0))}:null;
- let safety=out.safety?String(out.safety).slice(0,200):null;if(mode==='crc'&&!safety)safety='가슴 통증·어지러움·심한 숨참이 있으면 바로 멈추고 담당 의료진과 상의하세요.';
- return J({model,today:{activity:['걷기','빠르게 걷기','가벼운 걷기','근력운동','휴식'].includes(t.activity)?t.activity:(ctx.condition?'가벼운 걷기':'빠르게 걷기'),minutes:min,distanceKm:km,paceMinPerKm:km&&min?Math.round(min/km*10)/10:pace},plan:plan&&plan.days.length?plan:null,message:String(out.message||'').replace(/[\u3040-\u30ff\u4e00-\u9fff]/g,'').slice(0,800),safety,sources:(out.sources||[]).slice(0,4).map(x=>String(x).slice(0,40)),parsed:p})}
+ if(req.method!=='POST')return J({error:'POST 요청만 지원해요.'},405);
+ const origin=req.headers.get('origin');if(origin&&origin!==new URL(req.url).origin)return J({error:'이 앱에서 요청해 주세요.'},403);
+ const ip=req.headers.get('cf-connecting-ip')||'local',now=Date.now(),recent=(RL.get(ip)||[]).filter(t=>now-t<600000);
+ if(recent.length>=12)return J({error:'요청이 많아요. 잠시 후 다시 시도해 주세요.'},429);
+ recent.push(now);RL.set(ip,recent);if(RL.size>5000)for(const [key,times] of RL){if(times.every(t=>now-t>=600000))RL.delete(key)}
+ if(Number(req.headers.get('content-length'))>8192)return J({error:'입력이 너무 길어요.'},413);
+ let c;try{const body=await req.text();if(body.length>8192)return J({error:'입력이 너무 길어요.'},413);c=JSON.parse(body)}catch{return J({error:'입력 형식을 확인해 주세요.'},400)}
+ if(!c||typeof c!=='object'||Array.isArray(c)||typeof c.text!=='string'||!c.text.trim()||c.text.length>300)return J({error:'질문은 1–300자로 입력해 주세요.'},400);
+ const mode=c.mode==='crc'?'crc':'prevent';
+ const context={mode,goal:CP.number(c.goal,0,1800,0),done:CP.number(c.done,0,10000,0),unit:mode==='crc'?'MET-시간':'분',weekday:Number.isInteger(c.weekday)&&c.weekday>=0&&c.weekday<7?DN[c.weekday]:'',availableMinutes:CP.number(c.availableMinutes,5,60,null),condition:['good','tired','bad'].includes(c.condition)?c.condition:'good',pace:CP.number(c.pace,5,30,10),plan:CP.weeklyPlan(c.plan),recent:Array.isArray(c.recent)?c.recent.slice(0,5).filter(s=>s&&typeof s==='object').map(s=>({daysAgo:CP.number(s.daysAgo,0,365,0),act:String(s.act||'').slice(0,15),min:CP.number(s.min,0,600,0),rpe:CP.number(s.rpe,0,10,0)})):[]};
+ if(context.condition==='bad')return J({...CP.normalizeProposal({disposition:'rest',today:{activity:'휴식',minutes:0},message:'오늘은 운동을 쉬고 몸 상태를 확인하세요. 증상이 지속되면 담당 의료진과 상의하세요.',safety:'가슴 통증이나 심한 호흡곤란 등 급한 증상이 있으면 즉시 응급 도움을 받으세요.'},context),fallback:true});
+ if(!env||!env.AI)return J({error:'지금 AI에 연결할 수 없어요.'},503);
+ for(const model of MODELS){let timeout;try{
+  const result=await Promise.race([env.AI.run(model,{messages:[{role:'system',content:SYS},{role:'user',content:JSON.stringify(context)+'\n질문: '+c.text}],max_tokens:700,temperature:0.3}),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('timeout')),10000)})]);
+  const response=typeof result.response==='string'?result.response:JSON.stringify(result.response),raw=JSON.parse(response.slice(response.indexOf('{'),response.lastIndexOf('}')+1));
+  if(!['exercise','rest','medical_review'].includes(raw.disposition))throw new Error('Missing disposition');
+  const clean=CP.normalizeProposal(raw,context);
+  if(clean.adjusted)clean.message='가능한 시간과 오늘 몸 상태에 맞춰 아래 시간으로 조정했어요. 준비와 마무리까지 포함한 계획을 확인해 주세요.';
+  if(clean.disposition!=='exercise')clean.plan=null;
+  if(mode==='crc'&&!clean.safety)clean.safety='의료진과 정한 운동 범위에서 진행하고, 새로운 증상이 생기면 멈춰 주세요.';
+  return J({...clean,model});
+ }catch{}finally{clearTimeout(timeout)}}
+ return J({error:'AI 답변을 확인하지 못했어요. 기본 계획을 이용하거나 다시 시도해 주세요.'},502);
+}

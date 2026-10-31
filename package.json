@@ -1,0 +1,13 @@
+{
+  "name": "colonrun",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:browser": "playwright test",
+    "build": "python build.py",
+    "dev": "node scripts/dev_server.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1"
+  }
+}
