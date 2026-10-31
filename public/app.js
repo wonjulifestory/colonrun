@@ -184,7 +184,7 @@ function course(){if(!todayWorkout().minutes){go('home');return}const t=CR.targe
  <label class="return-choice"><input id="cdifferent" type="checkbox" ${CR.separate?'checked':''}>다른 곳에서 마칠게요</label>
  <p id="pointHint" class="small" role="status">현재 위치를 이용하거나 지도를 눌러 출발점을 정해 주세요.</p><p id="pointStatus" class="small mut"></p>
  <details><summary>거리·시간 조정</summary><div class="row"><label>거리 (km)<input id="ckm" type="number" step="0.1" min="0.3" max="12" value="${t.km}"></label><label>시간 (분)<input id="cmin" type="number" min="5" max="60" value="${t.min}"></label></div></details></div>
- <div id="map" class="map" aria-label="지도를 눌러 출발점 또는 귀환점 선택"></div><div class="card"><button id="cgo" disabled>선택한 지점으로 코스 만들기</button><div id="cch" class="chips"></div><p id="cs" role="status">지도를 불러오는 중…</p><button class="ghost" id="crg" hidden>다른 순환 코스</button><button id="cst" disabled>코스를 확인한 뒤 시작</button><p class="mut small">선택한 지점은 지도에 표시돼요. 코스를 만들면 출발·귀환 좌표가 OSRM 경로 서비스로 전송돼요. 지도: OpenStreetMap. 차도·공사 구간은 현장에서 확인하세요.</p></div>`;
+ <div id="map" class="map" aria-label="지도를 눌러 출발점 또는 귀환점 선택"></div><div class="card"><button id="cgo" disabled>선택한 지점으로 코스 만들기</button><div id="cch" class="chips"></div><p id="cs" role="status">지도를 불러오는 중…</p><button class="ghost" id="crg" hidden>다른 순환 코스</button><button id="cst" disabled>코스를 확인한 뒤 시작</button><p class="mut small">선택한 지점은 지도에 표시돼요. 코스를 만들면 출발·귀환 좌표가 OSRM 경로 서비스로 전송돼요. 지도: OpenStreetMap · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">지도 오류 신고</a>. 차도·공사 구간은 현장에서 확인하세요.</p></div>`;
  const vw=CR.view=(CR.view||0)+1,active=()=>vw===CR.view&&!!$('#pointHint');
  $('#cfrom').onclick=()=>{CR.locating++;CR.picking='start';updateCoursePoints()};
  $('#cto').onclick=()=>{CR.locating++;CR.picking='end';updateCoursePoints()};
@@ -215,7 +215,20 @@ function updateCoursePoints(){if(!$('#pointHint'))return;
  if(CR.start)mark(CR.start,CR.separate?'출발':'출발 · 귀환','#0b7a5a');if(CR.separate&&CR.end)mark(CR.end,'귀환','#2563eb');
 }
 const OSRM='https://routing.openstreetmap.de/routed-foot/route/v1/foot/';
-async function route(pts){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),7000);try{const r=await fetch(OSRM+pts.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)).join(';')+'?overview=full&geometries=geojson&continue_straight=true',{signal:ac.signal});if(!r.ok)throw new Error('경로 서버 응답 '+r.status);const j=await r.json();const rt=j.routes&&j.routes[0];if(!rt||!Number.isFinite(rt.distance)||rt.distance<=0||!Array.isArray(rt.geometry?.coordinates)||rt.geometry.coordinates.length<2||rt.geometry.coordinates.length>20000||!rt.geometry.coordinates.every(c=>Array.isArray(c)&&validPoint([c[1],c[0]])))throw new Error('경로를 찾지 못했어요');return rt}finally{clearTimeout(tm)}}
+const routeError=(code,message)=>Object.assign(new Error(message),{code});
+let routeQueue=Promise.resolve(),routeNextAt=0;
+function route(pts,generation=drawing){const pending=routeQueue.then(async()=>{
+ const cancelled=()=>generation!==drawing||!$('#map');if(cancelled())throw routeError('cancelled','취소된 경로 요청');
+ const wait=Math.max(0,routeNextAt-Date.now());if(wait)await new Promise(ok=>setTimeout(ok,wait));if(cancelled())throw routeError('cancelled','취소된 경로 요청');
+ routeNextAt=Date.now()+1100;const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),12000);
+ try{let r;try{r=await fetch(OSRM+pts.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)).join(';')+'?overview=full&geometries=geojson&continue_straight=true',{signal:ac.signal})}catch(e){throw routeError(ac.signal.aborted?'timeout':'network',ac.signal.aborted?'경로 서버 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.':'경로 서버에 연결하지 못했어요. 인터넷 연결을 확인하거나 잠시 후 다시 시도해 주세요.')}
+ if(cancelled())throw routeError('cancelled','취소된 경로 요청');if(r.status===429)throw routeError('rate','경로 요청이 많아요. 잠시 후 다시 시도해 주세요.');if(!r.ok)throw routeError('server','경로 서버가 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+ let j;try{j=await r.json()}catch{throw routeError('invalid','경로 서버의 응답을 확인하지 못했어요. 다시 시도해 주세요.')}
+ if(j.code==='NoRoute'||j.code==='NoSegment')throw routeError('no_route','선택한 지점 사이의 도보 경로를 찾지 못했어요. 지점을 바꿔 주세요.');
+ const rt=j.routes&&j.routes[0];if(!rt||!Number.isFinite(rt.distance)||rt.distance<=0||!Array.isArray(rt.geometry?.coordinates)||rt.geometry.coordinates.length<2||rt.geometry.coordinates.length>20000||!rt.geometry.coordinates.every(c=>Array.isArray(c)&&validPoint([c[1],c[0]])))throw routeError('invalid','경로 서버의 응답을 확인하지 못했어요. 다시 시도해 주세요.');return rt;
+ }finally{clearTimeout(tm)}
+ });routeQueue=pending.catch(()=>{});return pending}
+
 // ---- 코스 품질 점수 (순수 함수: node 테스트 가능) ----
 const LQ={
  xy(ll,o){const k=Math.cos(o[0]*Math.PI/180);return ll.map(p=>[(p[1]-o[1])*111320*k,(p[0]-o[0])*111320])},
@@ -231,17 +244,17 @@ function loopPts(s,rKm,rot,n=4){const k=Math.cos(s[0]*Math.PI/180),pts=[s],cLat=
  for(let i=1;i<n;i++){const a=rot+Math.PI+i*2*Math.PI/n;pts.push([cLat+rKm/111.32*Math.cos(a),cLon+rKm/(111.32*k)*Math.sin(a)])}pts.push(s);return pts}
 function circleLoop(s,km,rot){const r=km/(2*Math.PI),k=Math.cos(s[0]*Math.PI/180),cLat=s[0]+r/111.32*Math.cos(rot),cLon=s[1]+r/(111.32*k)*Math.sin(rot),out=[];
  for(let i=0;i<=48;i++){const a=rot+Math.PI+i*2*Math.PI/48;out.push([cLat+r/111.32*Math.cos(a),cLon+r/(111.32*k)*Math.sin(a)])}return out}
-async function tryLoop(s,r,rot,n,want){try{const rt=await route(loopPts(s,r,rot,n));const ll=rt.geometry.coordinates.map(c=>[c[1],c[0]]);return{ll,r,rot,n,...LQ.score(ll,s,want)}}catch(e){return null}}
+async function tryLoop(s,r,rot,n,want,generation){try{const rt=await route(loopPts(s,r,rot,n),generation);const ll=rt.geometry.coordinates.map(c=>[c[1],c[0]]);return{ll,r,rot,n,...LQ.score(ll,s,want)}}catch(e){if(e.code==='no_route')return null;throw e}}
 const CC=['#0b7a5a','#2563eb','#ea7a12'];
 let drawing=0;
-async function draw(){if(!CR.start||!CR.map||(CR.separate&&!CR.end))return;const my=++drawing,t=CR.target,want=t.km,s=[...CR.start],end=CR.separate?[...CR.end]:null;const cs=$('#cs');if(!cs)return;CR.last=null;CR.err=true;CR.layer.clearLayers();CR.cands=[];$('#cst').disabled=true;$('#crg').hidden=true;cs.textContent=end?'출발점에서 귀환점까지 도보 경로를 찾는 중…':'여러 순환 코스를 비교하는 중…';$('#cch').innerHTML='';
- if(end){try{const rt=await route([s,end]);if(my!==drawing||!cs.isConnected)return;const km=rt.distance/1000,minutes=Math.ceil(km*t.pace);if(minutes>t.min){cs.textContent=`두 지점 사이 도보 약 ${km.toFixed(2)}km · ${minutes}분으로 선택한 ${t.min}분을 넘어요. 지점이나 시간을 조정해 주세요.`;return}CR.cands=[{ll:rt.geometry.coordinates.map(c=>[c[1],c[0]]),km,pointToPoint:true}];showCourses()}catch{if(my===drawing&&cs.isConnected)cs.textContent='두 지점 사이의 도보 경로를 찾지 못했어요. 출발점·귀환점을 바꾸거나 다시 시도해 주세요.'}return}
+async function draw(){const view=CR.view,generation=drawing+1;try{await drawCourse()}catch(e){if(e.code!=='cancelled'&&generation===drawing&&view===CR.view&&$('#cs'))$('#cs').textContent=e.message||'경로를 확인하지 못했어요. 다시 시도해 주세요.'}}
+async function drawCourse(){if(!CR.start||!CR.map||(CR.separate&&!CR.end))return;const my=++drawing,t=CR.target,want=t.km,s=[...CR.start],end=CR.separate?[...CR.end]:null;const cs=$('#cs');if(!cs)return;CR.last=null;CR.err=true;CR.layer.clearLayers();CR.cands=[];$('#cst').disabled=true;$('#crg').hidden=true;cs.textContent=end?'출발점에서 귀환점까지 도보 경로를 찾는 중…':'여러 순환 코스를 비교하는 중…';$('#cch').innerHTML='';
+ if(end){try{const rt=await route([s,end],my);if(my!==drawing||!cs.isConnected)return;const km=rt.distance/1000,minutes=Math.ceil(km*t.pace);if(minutes>t.min){cs.textContent=`두 지점 사이 도보 약 ${km.toFixed(2)}km · ${minutes}분으로 선택한 ${t.min}분을 넘어요. 지점이나 시간을 조정해 주세요.`;return}CR.cands=[{ll:rt.geometry.coordinates.map(c=>[c[1],c[0]]),km,pointToPoint:true}];showCourses()}catch(e){if(my===drawing&&cs.isConnected&&e.code!=='cancelled')cs.textContent=e.message}return}
 
- const base=(CR.seed*0.9+0.3),r0=want/(2*Math.PI)*0.8,jobs=[];
- for(let i=0;i<6;i++)jobs.push(tryLoop(s,r0,base+i*Math.PI/3,i%2?5:4,want));
- let c=(await Promise.all(jobs)).filter(Boolean);if(my!==drawing||!cs.isConnected)return;
+ const base=(CR.seed*0.9+0.3),r0=want/(2*Math.PI)*0.8;let c=[];
+ for(let i=0;i<3;i++){if(my!==drawing||!cs.isConnected)return;cs.textContent=`순환 코스 확인 중 · ${i+1}/3`;const candidate=await tryLoop(s,r0,base+i*2*Math.PI/3,i%2?5:4,want,my);if(candidate)c.push(candidate)}if(my!==drawing||!cs.isConnected)return;
  // 거리 맞추기: 상위 후보 반지름 보정 후 재요청
- for(let k=0;k<2&&c.length;k++){c.sort((a,b)=>a.err-b.err+(a.ov-b.ov)*2);const seen=new Set(),top=[];for(const x of c){if(seen.has(x.rot))continue;seen.add(x.rot);if(x.err>0.07&&x.ov<0.25)top.push(x);if(top.length===4)break}if(!top.length)break;const more=(await Promise.all(top.map(x=>tryLoop(s,x.r*Math.max(0.5,Math.min(1.8,want/x.km)),x.rot,x.n,want)))).filter(Boolean);if(my!==drawing||!cs.isConnected)return;c=c.concat(more)}
+ for(let k=0;k<2&&c.length;k++){c.sort((a,b)=>a.err-b.err+(a.ov-b.ov)*2);const seen=new Set(),top=[];for(const x of c){if(seen.has(x.rot))continue;seen.add(x.rot);if(x.err>0.07&&x.ov<0.25)top.push(x);if(top.length===1)break}if(!top.length)break;const more=(await Promise.all(top.map(x=>tryLoop(s,x.r*Math.max(0.5,Math.min(1.8,want/x.km)),x.rot,x.n,want,my)))).filter(Boolean);if(my!==drawing||!cs.isConnected)return;c=c.concat(more)}
  c.sort((a,b)=>a.s-b.s);const pick=[];for(const x of c){if(x.err>0.3||Math.ceil(x.km*t.pace)>t.min)continue;if(pick.some(p=>Math.abs(p.rot-x.rot)<0.01))continue;pick.push(x);if(pick.length===3)break}
  for(const x of c){if(pick.length>=3)break;if(Math.ceil(x.km*t.pace)<=t.min&&x.err<=0.45&&x.ov<0.3&&!pick.includes(x)&&!pick.some(p=>Math.abs(p.rot-x.rot)<0.01))pick.push(x)}
  if(!CR.map)return;CR.layer.clearLayers();

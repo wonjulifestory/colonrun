@@ -41,5 +41,17 @@ test('changing endpoints discards a pending route result',async({page})=>{
 });
 
 test('malformed external route coordinates cannot produce a startable route',async({page})=>{
- await page.route('https://routing.openstreetmap.de/**',r=>r.fulfill({json:{routes:[{distance:500,geometry:{coordinates:[[126.97,37.56],['<img src=x>',999]]}}]}}));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('경로를 찾지 못했어요');await expect(page.locator('#cst')).toBeDisabled();await expect(page.locator('#cch button')).toHaveCount(0);
+ await page.route('https://routing.openstreetmap.de/**',r=>r.fulfill({json:{routes:[{distance:500,geometry:{coordinates:[[126.97,37.56],['<img src=x>',999]]}}]}}));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('경로 서버의 응답을 확인하지 못했어요');await expect(page.locator('#cst')).toBeDisabled();await expect(page.locator('#cch button')).toHaveCount(0);
+});
+
+test('loop requests are serialized with at least one second between starts',async({page})=>{
+ const calls=[];await page.route('https://routing.openstreetmap.de/**',r=>{calls.push(Date.now());return r.fulfill({json:{code:'NoRoute',routes:[]}})});await openCourse(page);await page.locator('#cloc').click();await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('도보 경로를 찾지 못했어요');expect(calls).toHaveLength(3);for(let i=1;i<calls.length;i++)expect(calls[i]-calls[i-1]).toBeGreaterThanOrEqual(1000);await expect(page.locator('#cst')).toBeDisabled();
+});
+
+for(const status of [429,503])test(`loop stops after HTTP ${status} and explains the server problem`,async({page})=>{
+ let calls=0;await page.route('https://routing.openstreetmap.de/**',r=>{calls++;return r.fulfill({status,body:'unavailable'})});await openCourse(page);await page.locator('#cloc').click();await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText(status===429?'요청이 많아요':'서버가 요청을 처리하지 못했어요');expect(calls).toBe(1);await expect(page.locator('#cst')).toBeDisabled();
+});
+
+test('network connection failure is not described as a bad departure point',async({page})=>{
+ await page.route('https://routing.openstreetmap.de/**',r=>r.abort('connectionrefused'));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('경로 서버에 연결하지 못했어요');await expect(page.locator('#cs')).not.toContainText('지점을 바꿔');await expect(page.locator('#cst')).toBeDisabled();
 });

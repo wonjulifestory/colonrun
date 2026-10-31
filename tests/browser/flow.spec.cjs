@@ -67,7 +67,7 @@ test('route failure does not draw an invented loop or allow a route start',async
   Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(cb){cb({coords:{latitude:37.5665,longitude:126.978}})}}});
  });
  await page.route('https://routing.openstreetmap.de/**',r=>r.fulfill({status:503,body:'unavailable'}));
- await setup(page);await page.locator('#crs').click();await page.locator('#cloc').click();await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('도보 경로를 찾지 못했어요');await expect(page.locator('#cst')).toBeDisabled();await expect(page.locator('#cch button')).toHaveCount(0);
+ await setup(page);await page.locator('#crs').click();await page.locator('#cloc').click();await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('경로 서버가 요청을 처리하지 못했어요');await expect(page.locator('#cst')).toBeDisabled();await expect(page.locator('#cch button')).toHaveCount(0);
 });
 test('service worker controller changes do not reload an active workout',async({browser})=>{
  const context=await browser.newContext({serviceWorkers:'allow',viewport:{width:390,height:844}});
