@@ -15,11 +15,12 @@
     const minutes = number(value.minutes, 5, MAX_MINUTES, null);
     return days.length && minutes !== null ? {days, minutes: Math.floor(minutes)} : null;
   }
-  function dailyPlan({plannedMinutes=20, availableMinutes=null, condition='good'}={}) {
+  function dailyPlan({plannedMinutes=20, availableMinutes=null, condition='good', activity=null}={}) {
     if (condition === 'bad') return {activity:'휴식', minutes:0, disposition:'rest', reason:'오늘은 운동을 쉬고 몸 상태를 먼저 살펴주세요. 증상이 지속되면 담당 의료진과 상의하세요.'};
     const limit = number(availableMinutes, 5, MAX_MINUTES, MAX_MINUTES);
     const minutes = Math.floor(Math.min(number(plannedMinutes, 5, 600, 20), MAX_MINUTES, limit, condition === 'tired' ? 10 : MAX_MINUTES));
-    return {activity:condition === 'tired' ? '가벼운 걷기' : '빠르게 걷기', minutes, disposition:'exercise',
+    const chosen = ACTIVITIES.includes(activity) && activity !== '휴식' ? activity : '빠르게 걷기';
+    return {activity:condition === 'tired' ? '가벼운 걷기' : chosen, minutes, disposition:'exercise',
       reason:condition === 'tired' ? '오늘은 편안한 속도로 줄여서 움직여요. 힘들면 쉬어도 괜찮아요.' : '오늘 계획과 가능한 시간에 맞췄어요. 못한 운동을 한꺼번에 채우지 않아도 돼요.'};
   }
   function guide(workout) {

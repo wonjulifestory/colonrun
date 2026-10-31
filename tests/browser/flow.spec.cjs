@@ -1,11 +1,11 @@
 const {test,expect}=require('@playwright/test');
 async function setup(page,mode='prevent'){
- await page.goto('/');await page.locator(`[data-m="${mode}"]`).click();await page.locator('#n').click();await page.locator('#go').click();
+ await page.goto('/');await page.locator(`[data-m="${mode}"]`).click();await page.locator('#lv').selectOption('intermediate');await page.locator('#n').click();await page.locator('#go').click();
 }
 test('first-time setup, 20-minute guidance, real timer start and persisted record',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
  await expect(page.getByRole('heading',{name:'운동의 목적을 골라주세요'})).toBeVisible();await expect(page.locator('#nav')).toBeHidden();
- await page.locator('[data-m="prevent"]').click();await page.locator('#n').click();await page.locator('#go').click();
+ await page.locator('[data-m="prevent"]').click();await page.locator('#lv').selectOption('intermediate');await page.locator('#n').click();await page.locator('#go').click();
  await page.locator('#available').selectOption('20');await expect(page.locator('.hero')).toContainText('20분 빠르게 걷기');
  await expect(page.locator('.workout-steps')).toContainText('본 운동 14분');
  const startBox=await page.locator('#start').boundingBox();expect(startBox.y+startBox.height).toBeLessThan(750);

@@ -7,7 +7,7 @@ async function openCourse(page,{gps='success'}={}){
   window.L={map:()=>map,tileLayer:()=>({addTo(){}}),layerGroup:()=>({addTo(){return this},clearLayers(){}}),circleMarker:(point)=>({addTo(){return this},bindTooltip(label){window.mapPoints.push({point,label});return this}}),polyline:()=>({addTo(){return this},on(){return this},setStyle(){},bringToFront(){},getBounds(){return []}})};
   Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(ok,fail){window.deliverGPS=()=>ok({coords:{latitude:37.5665,longitude:126.978}});if(gps==='denied')fail({code:1});else if(gps==='success')window.deliverGPS()}}});
  },{gps});
- await page.goto('/');await page.locator('[data-m="prevent"]').click();await page.locator('#n').click();await page.locator('#go').click();await page.locator('#available').selectOption('20');await page.locator('#crs').click();await expect(page.locator('#cfrom')).toBeEnabled();
+ await page.goto('/');await page.locator('[data-m="prevent"]').click();await page.locator('#lv').selectOption('intermediate');await page.locator('#n').click();await page.locator('#go').click();await page.locator('#available').selectOption('20');await page.locator('#crs').click();await expect(page.locator('#cfrom')).toBeEnabled();
 }
 const routeBody=(distance=600)=>({routes:[{distance,geometry:{coordinates:[[126.971,37.561],[126.972,37.562]]}}]});
 async function pickBoth(page){await page.locator('#cdifferent').check();await page.locator('#map').click({position:{x:90,y:100}});await expect(page.locator('#pointHint')).toContainText('귀환점을 눌러');await expect(page.locator('#cgo')).toBeDisabled();await page.locator('#map').click({position:{x:210,y:180}})}

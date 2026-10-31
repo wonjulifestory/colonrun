@@ -26,6 +26,6 @@ test('Naver timeout uses fallback and a late callback cannot switch the active p
 
 test('failure of both map providers keeps point selection and exercise disabled',async({page})=>{
  await page.route('https://oapi.map.naver.com/**',r=>r.abort());await page.route('https://unpkg.com/**',r=>r.abort());
- await page.goto('/');await page.locator('[data-m="prevent"]').click();await page.locator('#n').click();await page.locator('#go').click();await page.locator('#crs').click();
+ await page.goto('/');await page.locator('[data-m="prevent"]').click();await page.locator('#lv').selectOption('intermediate');await page.locator('#n').click();await page.locator('#go').click();await page.locator('#crs').click();
  await expect(page.locator('#cs')).toContainText('지도를 불러오지 못했어요');await expect(page.locator('#cfrom')).toBeDisabled();await expect(page.locator('#cgo')).toBeDisabled();await expect(page.locator('#cst')).toBeDisabled();
 });
