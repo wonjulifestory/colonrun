@@ -262,3 +262,20 @@
 - 현재 구현: 저장 코스 재사용만 완료. 위 세 외부 서비스 가입·키 발급·자동 전환·유료 결제는 실행하지 않았다.
 
 - v20 최종 배포: `3383610a-98fe-4a5f-bdfd-59a567a7ba89`, production success 및 운영 app.js 일치 확인. 다른 후보 선택 시 저장 대상 분리 보완 후 저장/이름변경 검사 2개 재통과.
+
+
+## 2026-10-31 v21 ORS 자동 백업 연결
+
+- [x] 운영 ORS_API_KEY 존재/secret_text 유형 확인. 키 값은 읽어 출력하거나 파일에 저장하지 않음.
+- [x] 서버 전용 /api/route에서 최신 api.heigit.org의 foot-walking/geojson 호출. 임의 URL/프로필 입력 금지, 좌표/요청·응답 크기 제한, 동일 Origin 검사.
+- [x] OSRM 연결·시간 초과·서버 오류·손상 응답 때 ORS로 전환. 정상 응답/경로 없음/429는 자동 전환하지 않는다. 성공 후 5분간 백업 사용, 다시 OSRM 시도. 저장 코스는 재요청 없음.
+- [x] 경로 제공자 출처 표시·기기 저장과 위치 전송 안내에 ORS 반영.
+- [x] Node 14개 + Edge 31개, 총 45개 통과. 서버 Authorization 키 전달/응답 비노출, 고정 도보 URL/리다이렉트 금지, 입력 크기·좌표·외부 응답 검증, 키 누락/오류·IP 제한, 백업/저장 출처 보존 확인. 정적 비밀값 패턴 의심 0건, .env* 포함 0건.
+- 보안/운영 한계: API는 공개 서비스이며 Origin 검사는 사용자 인증이 아니다. IP당 8회/분 및 인스턴스당 30회/분 메모리 제한을 적용했으나 분산 전체 계정 한도를 보장하지 않는다. ORS 자체 계정 쿼터가 최종 적용된다. API 키·좌표·외부 오류 전문을 앱 로그에 출력하지 않는다. 추가 유료 서비스/의존성 없음.
+- [x] 실제 운영 키로 두 지점 도보 경로 156.7m 반환 확인. 모바일 크기 Edge에서 OSRM 연결만 차단하고 실제 ORS 응답으로 출발→귀환 0.16km·2분, 출발점 복귀 순환 코스 1.97km·20분 생성. 페이지 오류 0건.
+- [x] ORS 코스 저장→새로고침→불러오기→시작 전 증상 확인. 저장 코스 재사용 시 경로 API 추가 요청 0건, ORS 출처 표시 보존. 격리 브라우저의 주입 GPS로 검사했으며 실제 사용자 휴대폰 GPS/업데이트 수신은 별도 미확인.
+- [x] 초기 운영 호출 실패 원인 수정: Cloudflare Workers는 fetch의 redirect:'error'를 지원하지 않아 요청 전에 TypeError 발생. redirect:'manual'로 변경하고 3xx 응답은 실패로 처리해 다른 주소로 키가 전달되지 않게 했다. 수정 후 Node 14개 재통과(302 실패 처리 포함).
+  - https://developers.cloudflare.com/workers/runtime-apis/request/
+- [x] 최종 배포 `7e500a7d-dfbc-4af9-881a-d22e0e4e9b29`, production success. 운영 HTML/app.js/SW/version.json과 로컬 빌드 일치. Origin 없는 API 요청 403, 서버 소스 /routing.js 404 확인.
+- [x] 추가 보안 점검: 변경 소스의 비밀값 의심 패턴 및 Git 추적 .env* 0건. 브라우저의 ORS 요청에는 Authorization 없음. npm audit --offline 결과 0건(캐시 기반, 새 의존성 없음). 공개 API의 분산 호출 제한 한계는 위 기록 유지.
+- [x] v21 변경·검증 기록을 main에 커밋하고 origin/main에 푸시.

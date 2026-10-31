@@ -84,3 +84,18 @@ test('storage quota failure shows an error and leaves prior state intact',async(
 test('invalid persisted routes are not offered for loading',async({page})=>{
  await openCourse(page);await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('modex.v1'));s.savedCourses=[{version:1,id:'bad',name:'broken',ll:[[999,999]]}];localStorage.setItem('modex.v1',JSON.stringify(s))});await page.reload();await page.locator('nav [data-v="course"]').click();await expect(page.locator('[data-load-course]')).toHaveCount(0);await expect(page.locator('#savedCourseList')).toContainText('마음에 드는 코스');
 });
+
+test('OSRM failure switches to ORS and saved routes retain attribution without another request',async({page})=>{
+ let primary=0,backup=0;await page.route('https://routing.openstreetmap.de/**',r=>{primary++;return r.abort('connectionrefused')});await page.route('**/api/route',r=>{backup++;expect(r.request().headers().authorization).toBeUndefined();return r.fulfill({json:{provider:'openrouteservice',...routeBody()}})});
+ await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await expect(page.locator('#cst')).toBeEnabled();await expect(page.locator('#routeSource')).toContainText('openrouteservice.org');expect(primary).toBe(1);expect(backup).toBe(1);await page.locator('#cgo').click();await expect.poll(()=>backup).toBe(2);await expect(page.locator('#cst')).toBeEnabled();expect(primary).toBe(1);
+ await page.locator('#csave').click();await page.locator('#courseName').fill('백업 산책');await page.locator('#courseSaveConfirm').click();expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('modex.v1')).savedCourses[0].source)).toBe('openrouteservice');await page.reload();await page.locator('nav [data-v="course"]').click();await page.locator('[data-load-course]').click();await expect(page.locator('#routeSource')).toContainText('openrouteservice.org');expect(backup).toBe(2);
+});
+
+test('OSRM success and quota errors never call the backup service',async({page})=>{
+ let backup=0;await page.route('**/api/route',r=>{backup++;return r.fulfill({status:503,json:{code:'unavailable'}})});await page.route('https://routing.openstreetmap.de/**',r=>r.fulfill({json:routeBody()}));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await expect(page.locator('#cst')).toBeEnabled();expect(backup).toBe(0);
+ await page.unroute('https://routing.openstreetmap.de/**');await page.route('https://routing.openstreetmap.de/**',r=>r.fulfill({status:429,body:''}));await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('요청이 많아요');expect(backup).toBe(0);await expect(page.locator('#cst')).toBeDisabled();
+});
+
+test('backup failure or malformed output never produces a startable route',async({page})=>{
+ await page.route('https://routing.openstreetmap.de/**',r=>r.abort());await page.route('**/api/route',r=>r.fulfill({json:{provider:'openrouteservice',routes:[{distance:500,geometry:{coordinates:[[0,0],['bad',999]]}}]}}));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('백업 경로 정보를 확인하지 못했어요');await expect(page.locator('#cst')).toBeDisabled();await expect(page.locator('#csave')).toBeHidden();
+});
