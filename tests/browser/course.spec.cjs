@@ -46,7 +46,7 @@ test('malformed external route coordinates cannot produce a startable route',asy
 });
 
 test('loop requests are serialized with at least one second between starts',async({page})=>{
- const calls=[];await page.route('https://routing.openstreetmap.de/**',r=>{calls.push(Date.now());return r.fulfill({json:{code:'NoRoute',routes:[]}})});await openCourse(page);await page.locator('#cloc').click();await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('도보 경로를 찾지 못했어요');expect(calls).toHaveLength(3);for(let i=1;i<calls.length;i++)expect(calls[i]-calls[i-1]).toBeGreaterThanOrEqual(1000);await expect(page.locator('#cst')).toBeDisabled();
+ const calls=[];await page.route('https://routing.openstreetmap.de/**',r=>{calls.push(Date.now());return r.fulfill({json:{code:'NoRoute',routes:[]}})});await openCourse(page);await page.locator('#cloc').click();await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('도보 경로를 찾지 못했어요',{timeout:15000});expect(calls).toHaveLength(6);for(let i=1;i<calls.length;i++)expect(calls[i]-calls[i-1]).toBeGreaterThanOrEqual(1000);await expect(page.locator('#cst')).toBeDisabled();
 });
 
 for(const status of [429,503])test(`loop stops after HTTP ${status} and explains the server problem`,async({page})=>{
@@ -99,4 +99,11 @@ test('OSRM success and quota errors never call the backup service',async({page})
 
 test('backup failure or malformed output never produces a startable route',async({page})=>{
  await page.route('https://routing.openstreetmap.de/**',r=>r.abort());await page.route('**/api/route',r=>r.fulfill({json:{provider:'openrouteservice',routes:[{distance:500,geometry:{coordinates:[[0,0],['bad',999]]}}]}}));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('백업 경로 정보를 확인하지 못했어요');await expect(page.locator('#cst')).toBeDisabled();await expect(page.locator('#csave')).toBeHidden();
+});
+
+test('loop mode offers three distinct courses A/B/C even when roads are longer than planned',async({page})=>{
+ test.setTimeout(60000);
+ await page.route('https://routing.openstreetmap.de/**',r=>{const pts=new URL(r.request().url()).pathname.split('/').pop().split(';').map(x=>x.split(',').map(Number));const c=pts.reduce((a,p)=>[a[0]+p[0]/pts.length,a[1]+p[1]/pts.length],[0,0]);const ring=[];for(let i=0;i<=40;i++){const a=i/40*2*Math.PI;ring.push([c[0]+0.0022*Math.cos(a),c[1]+0.0028*Math.sin(a)])}return r.fulfill({json:{code:'Ok',routes:[{distance:1500,geometry:{coordinates:ring}}]}})});
+ await openCourse(page);await page.locator('#cloc').click();await page.locator('#cgo').click();
+ await expect(page.locator('#cch button')).toHaveCount(3,{timeout:40000});await expect(page.locator('#cch button').nth(2)).toContainText('코스 C');await expect(page.locator('#cst')).toBeEnabled();
 });
