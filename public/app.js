@@ -152,13 +152,13 @@ function settings(){app.innerHTML=`<div class="card"><h2>설정 <small class="mu
  <label>주간 목표 (MET-시간, 대장암 모드)</label><input id="gx" type="number" step="0.5" value="${S.goalMet}"><label>평소 운동량 (MET-시간/주, 대장암 모드)</label><input id="bx" type="number" step="0.5" value="${S.baseMet}">
  <label>나이</label><input id="ag" type="number" value="${S.age}"><label>안정 시 심박수 (선택)</label><input id="rs" type="number" value="${esc(S.rest)}">
  <label>주간 목표 (분)</label><input id="gm" type="number" value="${S.goalMin}"><label>주간 횟수 (회)</label><input id="gs" type="number" value="${S.goalSess}"><label>나의 빠르게 걷기 속도 (분/km)</label><input id="pc" type="number" step="0.5" value="${S.pace||10}"><button id="sv">저장</button></div>
- <div class="card"><button class="ghost" id="ex">기록 내보내기 (JSON)</button><button class="danger" id="rz">모든 데이터 지우기</button></div>`;
+ <div class="card"><button class="ghost" id="ex">기록·저장 코스 내보내기 (JSON)</button><button class="danger" id="rz">모든 데이터 지우기</button></div>`;
  $('#th').value=S.theme;$('#mo').value=S.mode;
  $('#sv').onclick=()=>{const age=Plan.number($('#ag').value,18,100,null),rest=$('#rs').value,gm=Plan.number($('#gm').value,10,600,null),gs=Plan.number($('#gs').value,1,7,null),gx=Plan.number($('#gx').value,1,30,null),bx=Plan.number($('#bx').value,0,120,null),pace=Plan.number($('#pc').value,5,20,null);
  if(!Number.isInteger(age)||(rest!==''&&Plan.number(rest,30,120,null)===null)||gm===null||!Number.isInteger(gs)||gx===null||bx===null||pace===null)return alert('입력 범위를 확인해 주세요: 나이 18–100, 심박수 30–120, 목표 10–600분, 1–7회, 추가 1–30 MET-시간, 평소 0–120 MET-시간, 속도 5–20분/km');
  Object.assign(S,{theme:$('#th').value,mode:$('#mo').value,age,rest,goalMin:gm,goalSess:gs,goalMet:gx,baseMet:bx,baseSet:true,needBase:false,pace});S.planDays=null;S.weekPlan=null;CO=null;save();applyTheme();alert('저장했어요')};
  $('#ex').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));a.download='colonrun-'+ymd(new Date())+'.json';a.click()};
- $('#rz').onclick=()=>{if(confirm('모든 기록과 설정을 지울까요? 되돌릴 수 없어요.')){localStorage.removeItem(K);location.reload()}}}
+ $('#rz').onclick=()=>{if(confirm('모든 기록·저장 코스·설정을 지울까요? 되돌릴 수 없어요.')){localStorage.removeItem(K);location.reload()}}}
 
 // ===== 주간 계획 (design: 주간 목표를 고른 요일에 똑같이 나눔) =====
 const DN=['월','화','수','목','금','토','일'];
@@ -178,14 +178,14 @@ const CR={target:null,map:null,start:null,end:null,separate:false,picking:'start
 function loadLeaflet(){if(window.L)return Promise.resolve();return new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);const s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.onload=ok;s.onerror=()=>no(new Error('지도 라이브러리를 불러오지 못했어요'));document.head.appendChild(s)})}
 function defTarget(){const pace=S.pace||10,t=todayWorkout();return{min:t.minutes,km:r1(t.minutes/pace),pace,activity:t.activity}}
 function course(){if(!todayWorkout().minutes){go('home');return}const t=CR.target||(CR.target=defTarget());CR.last=null;CR.cands=[];CR.err=true;CR.picking=CR.start?null:'start';drawing++;CR.locating++;if(CR.map){try{CR.map.remove()}catch{}}CR.map=null;CR.layer=null;CR.points=null;
- app.innerHTML=`<div class="card course-controls"><h2>🗺️ 걷기 코스</h2><p id="ci">목표 <b>${t.km}km</b> · ${t.min}분</p>
+ app.innerHTML=`<div class="card saved-courses"><h2>저장한 코스</h2><div id="savedCourseList"></div><p id="courseNotice" class="small mut" role="status">위치를 포함해 이 기기에만 최대 10개 저장해요.</p></div><div class="card course-controls"><h2>🗺️ 걷기 코스</h2><p id="ci">목표 <b>${t.km}km</b> · ${t.min}분</p>
  <button class="ghost" id="cloc" disabled>현재 위치에서 출발</button>
  <div class="row point-buttons"><button class="ghost" id="cfrom" disabled>출발점 선택</button><button class="ghost" id="cto" hidden disabled>귀환점 선택</button></div>
  <label class="return-choice"><input id="cdifferent" type="checkbox" ${CR.separate?'checked':''}>다른 곳에서 마칠게요</label>
  <p id="pointHint" class="small" role="status">현재 위치를 이용하거나 지도를 눌러 출발점을 정해 주세요.</p><p id="pointStatus" class="small mut"></p>
  <details><summary>거리·시간 조정</summary><div class="row"><label>거리 (km)<input id="ckm" type="number" step="0.1" min="0.3" max="12" value="${t.km}"></label><label>시간 (분)<input id="cmin" type="number" min="5" max="60" value="${t.min}"></label></div></details></div>
- <div id="map" class="map" aria-label="지도를 눌러 출발점 또는 귀환점 선택"></div><div class="card"><button id="cgo" disabled>선택한 지점으로 코스 만들기</button><div id="cch" class="chips"></div><p id="cs" role="status">지도를 불러오는 중…</p><button class="ghost" id="crg" hidden>다른 순환 코스</button><button id="cst" disabled>코스를 확인한 뒤 시작</button><p class="mut small">선택한 지점은 지도에 표시돼요. 코스를 만들면 출발·귀환 좌표가 OSRM 경로 서비스로 전송돼요. 지도: OpenStreetMap · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">지도 오류 신고</a>. 차도·공사 구간은 현장에서 확인하세요.</p></div>`;
- const vw=CR.view=(CR.view||0)+1,active=()=>vw===CR.view&&!!$('#pointHint');
+ <div id="map" class="map" aria-label="지도를 눌러 출발점 또는 귀환점 선택"></div><div class="card"><button id="cgo" disabled>선택한 지점으로 코스 만들기</button><div id="cch" class="chips"></div><p id="cs" role="status">지도를 불러오는 중…</p><button class="ghost" id="crg" hidden>다른 순환 코스</button><button id="cst" disabled>코스를 확인한 뒤 시작</button><button id="csave" class="ghost" hidden>이 코스 저장</button><p class="mut small">선택한 지점은 지도에 표시돼요. 코스를 만들면 출발·귀환 좌표가 OSRM 경로 서비스로 전송돼요. 지도: OpenStreetMap · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">지도 오류 신고</a>. 차도·공사 구간은 현장에서 확인하세요.</p></div>`;
+ const vw=CR.view=(CR.view||0)+1,active=()=>vw===CR.view&&!!$('#pointHint');renderSavedCourses();$('#csave').onclick=()=>saveCourseDialog();
  $('#cfrom').onclick=()=>{CR.locating++;CR.picking='start';updateCoursePoints()};
  $('#cto').onclick=()=>{CR.locating++;CR.picking='end';updateCoursePoints()};
  $('#cdifferent').onchange=e=>{CR.locating++;CR.separate=e.target.checked;CR.picking=!CR.start?'start':CR.separate&&!CR.end?'end':null;invalidateCourse();updateCoursePoints()};
@@ -200,10 +200,10 @@ function course(){if(!todayWorkout().minutes){go('home');return}const t=CR.targe
   CR.map.setView(CR.start||[37.5665,126.978],CR.start?15:13);
   const fix=()=>{if(CR.map&&el.isConnected)CR.map.invalidateSize()};requestAnimationFrame(fix);setTimeout(fix,300);
   CR.map.on('click',e=>{if(!active())return;const point=[e.latlng.lat,e.latlng.lng];if(!validPoint(point))return;if(!CR.picking){$('#pointHint').textContent='바꿀 지점의 선택 버튼을 누른 뒤 지도를 눌러 주세요.';return}setCoursePoint(CR.picking,point)});
-  $('#cloc').disabled=false;$('#cfrom').disabled=false;$('#cto').disabled=false;updateCoursePoints();$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.';
+  $('#cloc').disabled=false;$('#cfrom').disabled=false;$('#cto').disabled=false;updateCoursePoints();$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.';renderSavedCourses();
  }).catch(()=>{if(active()){$('#cs').textContent='지도를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.';$('#pointHint').textContent='지도 연결 후 출발점과 귀환점을 선택할 수 있어요.'}})}
 function validPoint(p){return Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<85&&Math.abs(p[1])<=180}
-function invalidateCourse(){drawing++;CR.last=null;CR.err=true;CR.cands=[];if(CR.layer)CR.layer.clearLayers();if($('#cst')){$('#cst').disabled=true;$('#cst').textContent='코스를 확인한 뒤 시작'}if($('#cch'))$('#cch').innerHTML='';if($('#crg'))$('#crg').hidden=true;if($('#cs'))$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.'}
+function invalidateCourse(){drawing++;CR.savedId=null;if($('#csave'))$('#csave').hidden=true;CR.last=null;CR.err=true;CR.cands=[];if(CR.layer)CR.layer.clearLayers();if($('#cst')){$('#cst').disabled=true;$('#cst').textContent='코스를 확인한 뒤 시작'}if($('#cch'))$('#cch').innerHTML='';if($('#crg'))$('#crg').hidden=true;if($('#cs'))$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.'}
 function setCoursePoint(which,point){if(!validPoint(point))return;CR.locating++;CR[which]=point;CR.seed=0;CR.picking=which==='start'&&CR.separate&&!CR.end?'end':null;invalidateCourse();updateCoursePoints()}
 function updateCoursePoints(){if(!$('#pointHint'))return;
  $('#cto').hidden=!CR.separate;$('#cfrom').setAttribute('aria-pressed',String(CR.picking==='start'));$('#cto').setAttribute('aria-pressed',String(CR.picking==='end'));
@@ -248,7 +248,7 @@ async function tryLoop(s,r,rot,n,want,generation){try{const rt=await route(loopP
 const CC=['#0b7a5a','#2563eb','#ea7a12'];
 let drawing=0;
 async function draw(){const view=CR.view,generation=drawing+1;try{await drawCourse()}catch(e){if(e.code!=='cancelled'&&generation===drawing&&view===CR.view&&$('#cs'))$('#cs').textContent=e.message||'경로를 확인하지 못했어요. 다시 시도해 주세요.'}}
-async function drawCourse(){if(!CR.start||!CR.map||(CR.separate&&!CR.end))return;const my=++drawing,t=CR.target,want=t.km,s=[...CR.start],end=CR.separate?[...CR.end]:null;const cs=$('#cs');if(!cs)return;CR.last=null;CR.err=true;CR.layer.clearLayers();CR.cands=[];$('#cst').disabled=true;$('#crg').hidden=true;cs.textContent=end?'출발점에서 귀환점까지 도보 경로를 찾는 중…':'여러 순환 코스를 비교하는 중…';$('#cch').innerHTML='';
+async function drawCourse(){if(!CR.start||!CR.map||(CR.separate&&!CR.end))return;const my=++drawing,t=CR.target,want=t.km,s=[...CR.start],end=CR.separate?[...CR.end]:null;const cs=$('#cs');if(!cs)return;CR.savedId=null;$('#csave').hidden=true;CR.last=null;CR.err=true;CR.layer.clearLayers();CR.cands=[];$('#cst').disabled=true;$('#crg').hidden=true;cs.textContent=end?'출발점에서 귀환점까지 도보 경로를 찾는 중…':'여러 순환 코스를 비교하는 중…';$('#cch').innerHTML='';
  if(end){try{const rt=await route([s,end],my);if(my!==drawing||!cs.isConnected)return;const km=rt.distance/1000,minutes=Math.ceil(km*t.pace);if(minutes>t.min){cs.textContent=`두 지점 사이 도보 약 ${km.toFixed(2)}km · ${minutes}분으로 선택한 ${t.min}분을 넘어요. 지점이나 시간을 조정해 주세요.`;return}CR.cands=[{ll:rt.geometry.coordinates.map(c=>[c[1],c[0]]),km,pointToPoint:true}];showCourses()}catch(e){if(my===drawing&&cs.isConnected&&e.code!=='cancelled')cs.textContent=e.message}return}
 
  const base=(CR.seed*0.9+0.3),r0=want/(2*Math.PI)*0.8;let c=[];
@@ -261,14 +261,29 @@ async function drawCourse(){if(!CR.start||!CR.map||(CR.separate&&!CR.end))return
  if(!pick.length){CR.cands=[];CR.last=null;CR.err=true;cs.textContent='이 시간 안에 돌아오는 도보 경로를 찾지 못했어요. 출발점을 바꾸거나 다시 시도해 주세요. 홈에서는 지도 없이 운동을 시작할 수 있어요.';return}else CR.cands=pick;
  showCourses()}
 function showCourses(){CR.lines=CR.cands.map((x,i)=>{const pl=L.polyline(x.ll,{color:CC[i],weight:4,opacity:.45,bubblingMouseEvents:false}).addTo(CR.layer);pl.on('click',()=>selC(i));return pl});
- const ch=$('#cch');ch.innerHTML=CR.cands.map((x,i)=>`<button class="ghost chip cc" data-ci="${i}" style="--c:${CC[i]}">${x.pointToPoint?'출발 → 귀환':'코스 '+'ABC'[i]} · ${x.km.toFixed(2)}km · 약 ${Math.ceil(x.km*CR.target.pace)}분</button>`).join('');ch.querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>selC(+b.dataset.ci));
- CR.err=false;$('#cst').disabled=false;$('#cst').textContent='확인한 코스로 운동 시작';$('#crg').hidden=CR.separate;selC(0)}
-function selC(i){const x=CR.cands&&CR.cands[i];if(!x||!$('#cs'))return;const t=CR.target;CR.sel=i;
+ const ch=$('#cch');ch.innerHTML=CR.cands.map((x,i)=>`<button class="ghost chip cc" data-ci="${i}" style="--c:${CC[i]}">${x.savedName?esc(x.savedName):x.pointToPoint?'출발 → 귀환':'코스 '+'ABC'[i]} · ${x.km.toFixed(2)}km · 약 ${Math.ceil(x.km*CR.target.pace)}분</button>`).join('');ch.querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>selC(+b.dataset.ci));
+ CR.err=false;$('#cst').disabled=false;$('#cst').textContent='확인한 코스로 운동 시작';$('#crg').hidden=CR.separate||!!CR.cands[0].savedName;selC(0)}
+function selC(i){const x=CR.cands&&CR.cands[i];if(!x||!$('#cs'))return;const t=CR.target;if(CR.sel!==i&&!x.savedName)CR.savedId=null;CR.sel=i;
  CR.lines.forEach((pl,j)=>{pl.setStyle({weight:j===i?7:4,opacity:j===i?.95:.35});if(j===i)pl.bringToFront()});
  document.querySelectorAll('#cch .cc').forEach((b,j)=>b.classList.toggle('on',j===i));
  CR.map.invalidateSize();CR.map.fitBounds(CR.lines[i].getBounds(),{padding:[36,36]});
  const est=Math.ceil(x.km*t.pace);CR.last={km:r1(x.km),min:est};
- $('#cs').textContent=`${x.pointToPoint?'출발 → 귀환':'출발점으로 돌아오기'} · ${x.km.toFixed(2)}km · 약 ${est}분`}
+ const fits=est<=t.min;CR.err=!fits;$('#cst').disabled=!fits;$('#csave').hidden=!fits;$('#csave').textContent=CR.savedId?'코스 이름 바꾸기':'이 코스 저장';
+ $('#cs').textContent=`${x.savedName?'저장한 코스 · '+x.savedName:x.pointToPoint?'출발 → 귀환':'출발점으로 돌아오기'} · ${x.km.toFixed(2)}km · 약 ${est}분`+(x.savedName?` · 저장일 ${x.savedAt.slice(0,10)}. 길 상태는 현장에서 확인해 주세요.`:'')+(!fits?` · 오늘 계획 ${t.min}분보다 길어요. 더 짧은 코스를 선택해 주세요.`:'')}
+
+// Saved routes stay on this device, alongside existing exercise records.
+function validSavedCourse(c){return !!c&&c.version===1&&typeof c.id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(c.id)&&typeof c.name==='string'&&!!c.name.trim()&&c.name.length<=40&&typeof c.createdAt==='string'&&Number.isFinite(Date.parse(c.createdAt))&&validPoint(c.start)&&typeof c.separate==='boolean'&&(!c.separate||validPoint(c.end))&&Number.isFinite(c.km)&&c.km>0&&c.km<=100&&Number.isFinite(c.minutes)&&c.minutes>=5&&c.minutes<=60&&Number.isFinite(c.pace)&&c.pace>=5&&c.pace<=30&&Array.isArray(c.ll)&&c.ll.length>=2&&c.ll.length<=20000&&c.ll.every(validPoint)}
+function savedCourses(){return Array.isArray(S.savedCourses)?S.savedCourses.filter(validSavedCourse).slice(0,10):[]}
+function writeSavedCourses(items){if(items.length>10||!items.every(validSavedCourse)||JSON.stringify(items).length>1000000)throw new Error('저장 공간을 줄이려면 사용하지 않는 코스를 삭제해 주세요.');const previous=S.savedCourses;S.savedCourses=items;try{save()}catch{S.savedCourses=previous;throw new Error('기기 저장 공간이 부족하거나 저장이 차단됐어요. 기존 기록은 유지돼요.')}}
+function renderSavedCourses(){const list=$('#savedCourseList');if(!list)return;const routes=savedCourses();list.innerHTML=routes.length?routes.map(c=>`<div class="saved-course"><button class="ghost saved-open" data-load-course="${c.id}" ${CR.map?'':'disabled'}><b>${esc(c.name)}</b><span>${c.km.toFixed(2)}km · ${c.separate?'출발 → 귀환':'한 바퀴'}</span></button><div class="saved-actions"><button class="ghost" data-rename-course="${c.id}" aria-label="${esc(c.name)} 이름 바꾸기">이름</button><button class="ghost" data-delete-course="${c.id}" aria-label="${esc(c.name)} 삭제">삭제</button></div></div>`).join(''):'<p class="small mut">마음에 드는 코스를 만든 뒤 저장해 두세요.</p>';
+ list.querySelectorAll('[data-load-course]').forEach(b=>b.onclick=()=>loadSavedCourse(b.dataset.loadCourse));list.querySelectorAll('[data-rename-course]').forEach(b=>b.onclick=()=>saveCourseDialog(b.dataset.renameCourse));list.querySelectorAll('[data-delete-course]').forEach(b=>b.onclick=()=>{const c=savedCourses().find(c=>c.id===b.dataset.deleteCourse);if(!c||!confirm(`‘${c.name}’ 코스를 삭제할까요?`))return;try{writeSavedCourses(savedCourses().filter(x=>x.id!==c.id));if(CR.savedId===c.id){invalidateCourse();updateCoursePoints()}renderSavedCourses();$('#courseNotice').textContent='코스를 삭제했어요.'}catch(e){$('#courseNotice').textContent=e.message}})}
+function saveCourseDialog(id=CR.savedId){const existing=savedCourses().find(c=>c.id===id);const x=CR.cands&&CR.cands[CR.sel];if(!existing&&(!x||!CR.last||CR.err))return;
+ const snapshot=existing?JSON.parse(JSON.stringify(existing)):{version:1,id:crypto.randomUUID(),name:'',createdAt:new Date().toISOString(),start:[...CR.start],end:CR.separate?[...CR.end]:null,separate:CR.separate,km:x.km,minutes:CR.target.min,pace:CR.target.pace,ll:x.ll.map(p=>[...p]),source:'OSRM'};
+ modal(`<h2>${existing?'코스 이름 바꾸기':'코스 저장'}</h2><label for="courseName">코스 이름</label><input id="courseName" maxlength="40" value="${esc(existing?existing.name:'내 걷기 코스')}" placeholder="예: 집 앞 공원 한 바퀴"><p class="small mut">출발·귀환 위치와 경로가 이 기기에 저장돼요. 다른 기기에는 자동으로 옮겨지지 않아요.</p><p id="courseSaveError" role="alert"></p><button id="courseSaveConfirm">저장</button><button class="ghost" id="courseSaveCancel">취소</button>`);
+ $('#courseSaveCancel').onclick=close;$('#courseSaveConfirm').onclick=()=>{const name=$('#courseName').value.trim();if(!name){$('#courseSaveError').textContent='코스 이름을 입력해 주세요.';return}const entry={...snapshot,name},items=savedCourses(),index=items.findIndex(c=>c.id===entry.id);if(index<0)items.unshift(entry);else items[index]=entry;
+ try{writeSavedCourses(items);if(!existing)CR.savedId=entry.id;if(CR.savedId===entry.id&&x&&x.savedName)x.savedName=name;close();renderSavedCourses();$('#courseNotice').textContent='저장했어요. 다음에는 코스 이름을 눌러 바로 불러오세요.';if(CR.last)selC(CR.sel)}catch(e){$('#courseSaveError').textContent=e.message}};$('#courseName').focus()}
+function loadSavedCourse(id){const c=savedCourses().find(c=>c.id===id);if(!c||!CR.map)return;const today=todayWorkout();if(!today.minutes){go('home');return}invalidateCourse();CR.locating++;CR.savedId=c.id;CR.start=[...c.start];CR.end=c.separate?[...c.end]:null;CR.separate=c.separate;CR.picking=null;const pace=today.activity==='가벼운 걷기'?Math.max(15,c.pace):c.pace;CR.target={km:c.km,min:Math.min(c.minutes,today.minutes),pace,activity:today.activity};$('#cdifferent').checked=c.separate;$('#ckm').value=c.km.toFixed(2);$('#cmin').value=CR.target.min;$('#ci').textContent=`오늘 계획 ${CR.target.min}분 · 저장한 코스 ${c.km.toFixed(2)}km`;updateCoursePoints();CR.cands=[{ll:c.ll.map(p=>[...p]),km:c.km,pointToPoint:c.separate,savedName:c.name,savedAt:c.createdAt}];showCourses();$('#courseNotice').textContent='저장한 경로를 불러왔어요. 경로 서버에 다시 요청하지 않았어요.';$('#map').scrollIntoView({block:'center',behavior:'smooth'})}
+
 
 // ===== AI 코치 (Workers AI, /api/coach). 기록은 기기에만, 요청엔 최소 정보만 보냄 =====
 let lastAsk=0,CO=null,asking=false;

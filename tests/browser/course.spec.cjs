@@ -55,3 +55,32 @@ for(const status of [429,503])test(`loop stops after HTTP ${status} and explains
 test('network connection failure is not described as a bad departure point',async({page})=>{
  await page.route('https://routing.openstreetmap.de/**',r=>r.abort('connectionrefused'));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('경로 서버에 연결하지 못했어요');await expect(page.locator('#cs')).not.toContainText('지점을 바꿔');await expect(page.locator('#cst')).toBeDisabled();
 });
+
+async function createSavedCourse(page,{name='공원 산책',distance=600}={}){
+ await page.route('https://routing.openstreetmap.de/**',r=>r.fulfill({json:routeBody(distance)}));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();await page.locator('#csave').click();await page.locator('#courseName').fill(name);await page.locator('#courseSaveConfirm').click();await expect(page.locator('#courseNotice')).toContainText('저장했어요');
+}
+
+test('saved route survives reload and loads with the routing service unavailable',async({page})=>{
+ await createSavedCourse(page);const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('modex.v1')));expect(stored.savedCourses).toHaveLength(1);expect(stored.savedCourses[0].name).toBe('공원 산책');expect(stored.savedCourses[0].separate).toBe(true);expect(stored.goalMin).toBe(150);
+ await page.unroute('https://routing.openstreetmap.de/**');let requests=0;await page.route('https://routing.openstreetmap.de/**',r=>{requests++;return r.abort()});await page.reload();await page.locator('nav [data-v="course"]').click();await page.locator('[data-load-course]').click();await expect(page.locator('#cs')).toContainText('저장한 코스 · 공원 산책');await expect(page.locator('#cst')).toBeEnabled();expect(requests).toBe(0);await page.locator('#cst').click();await expect(page.locator('#safeNo')).toBeVisible();
+});
+
+test('saved route can be renamed and deleted without changing exercise records',async({page})=>{
+ await createSavedCourse(page);await page.locator('[data-rename-course]').click();await page.locator('#courseName').fill('퇴근길');await page.locator('#courseSaveConfirm').click();await expect(page.locator('[data-load-course]')).toContainText('퇴근길');await page.reload();await page.locator('nav [data-v="course"]').click();await expect(page.locator('[data-load-course]')).toContainText('퇴근길');page.once('dialog',d=>d.accept());await page.locator('[data-delete-course]').click();await expect(page.locator('[data-load-course]')).toHaveCount(0);expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('modex.v1')).sessions)).toEqual([]);
+});
+
+test('saved route names render as text rather than HTML',async({page})=>{
+ await createSavedCourse(page,{name:'<img src=x onerror=alert(1)>'});await expect(page.locator('#savedCourseList')).toContainText('<img src=x onerror=alert(1)>');await expect(page.locator('#savedCourseList img')).toHaveCount(0);await page.locator('[data-load-course]').click();await expect(page.locator('#cch img')).toHaveCount(0);await expect(page.locator('#cs')).toContainText('<img src=x onerror=alert(1)>');
+});
+
+test('a saved course too long for a tired day cannot start',async({page})=>{
+ await createSavedCourse(page,{distance:1800});await page.locator('nav [data-v="home"]').click();await page.locator('[data-c="tired"]').click();await page.locator('#crs').click();await page.locator('[data-load-course]').click();await expect(page.locator('#cs')).toContainText('오늘 계획 10분보다 길어요');await expect(page.locator('#cst')).toBeDisabled();
+});
+
+test('storage quota failure shows an error and leaves prior state intact',async({page})=>{
+ await page.route('https://routing.openstreetmap.de/**',r=>r.fulfill({json:routeBody()}));await openCourse(page);await pickBoth(page);await page.locator('#cgo').click();const before=await page.evaluate(()=>localStorage.getItem('modex.v1'));await page.evaluate(()=>{Storage.prototype.setItem=function(){throw new DOMException('full','QuotaExceededError')}});await page.locator('#csave').click();await page.locator('#courseSaveConfirm').click();await expect(page.locator('#courseSaveError')).toContainText('저장 공간');expect(await page.evaluate(()=>localStorage.getItem('modex.v1'))).toBe(before);await expect(page.locator('[data-load-course]')).toHaveCount(0);
+});
+
+test('invalid persisted routes are not offered for loading',async({page})=>{
+ await openCourse(page);await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('modex.v1'));s.savedCourses=[{version:1,id:'bad',name:'broken',ll:[[999,999]]}];localStorage.setItem('modex.v1',JSON.stringify(s))});await page.reload();await page.locator('nav [data-v="course"]').click();await expect(page.locator('[data-load-course]')).toHaveCount(0);await expect(page.locator('#savedCourseList')).toContainText('마음에 드는 코스');
+});
