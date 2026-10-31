@@ -20,9 +20,9 @@ test('first-time setup, 20-minute guidance, real timer start and persisted recor
 test('AI weekly minutes and days persist while the long-term goal stays intact',async({page})=>{
  await setup(page);await page.route('**/api/coach',r=>r.fulfill({json:{disposition:'exercise',today:{activity:'빠르게 걷기',minutes:20,paceMinPerKm:10},plan:{days:[0,2,4],minutes:20},message:'이번 주 3일 20분씩 해요.',sources:['WHO 2020']}}));
  await page.locator('#ask').click();await page.locator('#cq').fill('이번 주 3일 20분');await page.locator('#cask').click();await page.locator('#cpl').click();
- await expect(page.locator('.plan')).toContainText('20분');
+ await page.getByText('주간 계획 보기',{exact:true}).click();await expect(page.locator('.plan')).toContainText('20분');
  const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('modex.v1')));expect(state.goalMin).toBe(150);expect(state.weekPlan.minutes).toBe(20);expect(state.weekPlan.days).toEqual([0,2,4]);
- await page.reload();await expect(page.locator('.plan')).toContainText('20분');
+ await page.reload();await page.getByText('주간 계획 보기',{exact:true}).click();await expect(page.locator('.plan')).toContainText('20분');
 });
 test('tired and rest selections agree with start controls in both modes',async({page})=>{
  await setup(page,'crc');await page.locator('[data-c="tired"]').click();await expect(page.locator('.hero')).toContainText('10분 가벼운 걷기');

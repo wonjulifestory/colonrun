@@ -49,3 +49,12 @@ button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,a:focus-visib
 #stage{padding:12px;border-radius:12px;background:var(--bg);min-height:80px}
 #modal .card{max-height:calc(100dvh - 40px);overflow:auto}
 .card h3{font-size:20px}a{color:var(--pri)}
+
+/* Compact home: today's action first, explanations on demand. */
+.home-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.home-heading h2{margin:0;white-space:nowrap}.time-choice{display:flex;align-items:center;gap:8px}.time-choice label{margin:0;font-size:16px;font-weight:400}.time-choice select{width:auto;max-width:140px;min-height:44px;padding:6px 10px;font-size:17px}
+.home-today .row{margin-top:16px;gap:8px}.home-today .mood{font-size:15px;min-height:64px;padding:6px 2px}.home-today .mood span{font-size:24px}
+.home-today .today-title{font-size:30px;margin:20px 0 4px;line-height:1.3}.home-today .intensity{font-size:16px;color:var(--mut);margin:0 0 14px}
+.home-details{border-top:1px solid var(--line);margin-top:14px}.home-details summary{padding:12px 0;min-height:48px;cursor:pointer;font-size:16px}.home-details summary:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+button.compact-action{font-size:16px;min-height:44px;padding:8px 12px;margin:0}.home-today #crs{margin-top:4px}.home-week #man{width:auto;white-space:nowrap}.home-week .big{margin:12px 0 4px}.home-week>p.small{margin:10px 0 0}.home-week .plan{box-shadow:none;padding:0;margin:0;background:transparent}
+.home-links{display:flex;gap:10px}.home-links button{font-size:16px;padding:10px 8px}
