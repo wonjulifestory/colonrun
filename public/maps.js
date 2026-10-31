@@ -23,10 +23,10 @@ window.CourseMaps=(()=>{
  function naverAdapter(){const n=window.naver.maps,coord=p=>new n.LatLng(p[0],p[1]);
   function group(){return{items:[],map:null,addTo(map){this.map=map;map.groups.push(this);return this},add(item){this.items.push(item);item.setMap(this.map.raw)},clearLayers(){for(const item of this.items){n.Event.clearInstanceListeners(item);item.setMap(null)}this.items=[]}}}
   return{
-   map(el){const raw=new n.Map(el,{center:coord([37.5665,126.978]),zoom:13,zoomControl:true,zoomControlOptions:{position:n.Position.TOP_RIGHT}});return{raw,groups:[],
+   map(el){const raw=new n.Map(el,{center:coord([37.5665,126.978]),zoom:13,zoomControl:true,zoomControlOptions:{position:n.Position.TOP_RIGHT,style:n.ZoomControlStyle.SMALL}});return{raw,groups:[],
     setView(p,z){raw.setCenter(coord(p));raw.setZoom(z,false);return this},
     invalidateSize(){if(el.isConnected)raw.setSize(new n.Size(el.clientWidth,el.clientHeight))},
-    fitBounds(bounds){raw.fitBounds(bounds,{top:72,right:72,bottom:72,left:72,maxZoom:18})},
+    fitBounds(bounds){raw.fitBounds(Array.isArray(bounds)?bounds.map(coord):bounds,{top:72,right:72,bottom:72,left:72,maxZoom:18})},
     on(type,fn){n.Event.addListener(raw,type,e=>fn({latlng:{lat:e.coord.lat(),lng:e.coord.lng()}}));return this},
     remove(){this.groups.forEach(g=>g.clearLayers());raw.destroy()}
    }},
