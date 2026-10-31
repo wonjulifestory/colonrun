@@ -174,29 +174,48 @@ function planCard(){const pd=planDays(),sm=sessMin(),ti=(new Date().getDay()+6)%
 function bindPlan(){app.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{const i=+b.dataset.pd;let d=planDays();d=d.includes(i)?d.filter(x=>x!==i):[...d,i];if(!d.length)return;if(S.weekPlan&&S.weekPlan.week===wk())S.weekPlan.days=d;S.planDays=d;S.goalSess=d.length;save();home()})}
 
 // ===== 지도 코스 (Leaflet + OSM, OSRM 도보 경로) =====
-const CR={target:null,map:null,start:null,layer:null,seed:0};
+const CR={target:null,map:null,start:null,end:null,separate:false,picking:'start',layer:null,points:null,seed:0,locating:0};
 function loadLeaflet(){if(window.L)return Promise.resolve();return new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(c);const s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.onload=ok;s.onerror=()=>no(new Error('지도 라이브러리를 불러오지 못했어요'));document.head.appendChild(s)})}
 function defTarget(){const pace=S.pace||10,t=todayWorkout();return{min:t.minutes,km:r1(t.minutes/pace),pace,activity:t.activity}}
-function course(){if(!todayWorkout().minutes){go('home');return}const t=CR.target||(CR.target=defTarget());CR.last=null;CR.cands=[];
- app.innerHTML=`<div class="card"><h2>🗺️ 오늘의 걷기 코스</h2><p id="ci">목표 <b>${t.km}km</b> · ${t.min}분 · ${t.pace}분/km</p>
- <div class="row"><input id="ckm" type="number" step="0.5" min="0.5" max="15" value="${t.km}" aria-label="거리 km"><input id="cmin" type="number" min="5" max="180" value="${t.min}" aria-label="시간 분"></div><div class="row mut" style="font-size:15px"><span>거리 (km)</span><span>시간 (분)</span></div>
- <button id="cgo">이 거리로 코스 만들기</button></div>
- <div id="map" class="map"></div><div class="card"><div id="cch" class="chips"></div><p id="cs" class="big" style="font-size:20px">위치를 찾는 중…</p><button class="ghost" id="crg">🔄 다른 코스</button><button id="cst" disabled>코스를 확인한 뒤 시작</button><p class="mut" style="font-size:14px">경로: OSRM(routing.openstreetmap.de) 도보 경로. 지도를 누르면 출발점을 바꿀 수 있어요. 출발 좌표가 경로 서비스로 전송돼요. 차도·공사 구간은 현장에서 확인하세요.</p></div>`;
- $('#cgo').onclick=()=>{const km=+$('#ckm').value,mn=+$('#cmin').value;if(!(Number.isFinite(km)&&km>=0.3&&km<=12&&mn>=5&&mn<=60&&mn/km>=5&&mn/km<=30))return alert('거리와 시간을 확인해 주세요');CR.target={km,min:mn,pace:r1(mn/km)};CR.seed=0;$('#ci').innerHTML=`목표 <b>${km}km</b> · ${mn}분 · ${r1(mn/km)}분/km`;draw()};
+function course(){if(!todayWorkout().minutes){go('home');return}const t=CR.target||(CR.target=defTarget());CR.last=null;CR.cands=[];CR.err=true;CR.picking=CR.start?null:'start';drawing++;CR.locating++;if(CR.map){try{CR.map.remove()}catch{}}CR.map=null;CR.layer=null;CR.points=null;
+ app.innerHTML=`<div class="card course-controls"><h2>🗺️ 걷기 코스</h2><p id="ci">목표 <b>${t.km}km</b> · ${t.min}분</p>
+ <button class="ghost" id="cloc" disabled>현재 위치에서 출발</button>
+ <div class="row point-buttons"><button class="ghost" id="cfrom" disabled>출발점 선택</button><button class="ghost" id="cto" hidden disabled>귀환점 선택</button></div>
+ <label class="return-choice"><input id="cdifferent" type="checkbox" ${CR.separate?'checked':''}>다른 곳에서 마칠게요</label>
+ <p id="pointHint" class="small" role="status">현재 위치를 이용하거나 지도를 눌러 출발점을 정해 주세요.</p><p id="pointStatus" class="small mut"></p>
+ <details><summary>거리·시간 조정</summary><div class="row"><label>거리 (km)<input id="ckm" type="number" step="0.1" min="0.3" max="12" value="${t.km}"></label><label>시간 (분)<input id="cmin" type="number" min="5" max="60" value="${t.min}"></label></div></details></div>
+ <div id="map" class="map" aria-label="지도를 눌러 출발점 또는 귀환점 선택"></div><div class="card"><button id="cgo" disabled>선택한 지점으로 코스 만들기</button><div id="cch" class="chips"></div><p id="cs" role="status">지도를 불러오는 중…</p><button class="ghost" id="crg" hidden>다른 순환 코스</button><button id="cst" disabled>코스를 확인한 뒤 시작</button><p class="mut small">선택한 지점은 지도에 표시돼요. 코스를 만들면 출발·귀환 좌표가 OSRM 경로 서비스로 전송돼요. 지도: OpenStreetMap. 차도·공사 구간은 현장에서 확인하세요.</p></div>`;
+ const vw=CR.view=(CR.view||0)+1,active=()=>vw===CR.view&&!!$('#pointHint');
+ $('#cfrom').onclick=()=>{CR.locating++;CR.picking='start';updateCoursePoints()};
+ $('#cto').onclick=()=>{CR.locating++;CR.picking='end';updateCoursePoints()};
+ $('#cdifferent').onchange=e=>{CR.locating++;CR.separate=e.target.checked;CR.picking=!CR.start?'start':CR.separate&&!CR.end?'end':null;invalidateCourse();updateCoursePoints()};
+ for(const id of ['ckm','cmin'])$('#'+id).oninput=()=>invalidateCourse();
+ $('#cgo').onclick=()=>{const km=+$('#ckm').value,mn=+$('#cmin').value;if(!(Number.isFinite(km)&&km>=0.3&&km<=12&&Number.isFinite(mn)&&mn>=5&&mn<=60&&mn/km>=5&&mn/km<=30))return alert('거리와 시간을 확인해 주세요');CR.target={km,min:mn,pace:r1(mn/km),activity:CR.target.activity};CR.seed=0;$('#ci').innerHTML=`목표 <b>${km}km</b> · ${mn}분`;CR.picking=null;updateCoursePoints();draw()};
  $('#crg').onclick=()=>{CR.seed++;draw()};$('#cst').onclick=()=>{if(CR.last&&!CR.err)startWorkout({activity:CR.target.activity||'빠르게 걷기',minutes:CR.target.min,disposition:'exercise'})};
- CR.view=(CR.view||0)+1;const vw=CR.view;
- loadLeaflet().then(()=>{const el=document.getElementById('map');if(!el||vw!==CR.view)return;
+ $('#cloc').onclick=()=>{const attempt=++CR.locating;if(!navigator.geolocation){$('#pointHint').textContent='현재 위치를 사용할 수 없어요. 지도를 눌러 출발점을 정해 주세요.';return}$('#pointHint').textContent='현재 위치를 찾는 중… 지도에서 직접 선택해도 돼요.';
+  navigator.geolocation.getCurrentPosition(p=>{if(!active()||attempt!==CR.locating)return;const point=[p.coords.latitude,p.coords.longitude];if(!validPoint(point))return;setCoursePoint('start',point);CR.map.setView(point,16)},()=>{if(!active()||attempt!==CR.locating)return;CR.picking='start';updateCoursePoints();$('#pointHint').textContent='현재 위치를 찾지 못했어요. 위치 권한을 확인하거나 지도를 눌러 출발점을 정해 주세요.'},{enableHighAccuracy:true,timeout:10000,maximumAge:60000})};
+ loadLeaflet().then(()=>{const el=$('#map');if(!el||!active())return;
   if(CR.map){try{CR.map.remove()}catch(e){}CR.map=null}
-  CR.map=L.map(el,{zoomControl:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(CR.map);CR.layer=L.layerGroup().addTo(CR.map);
-  const fix=()=>{if(CR.map&&el.isConnected)CR.map.invalidateSize()};requestAnimationFrame(fix);setTimeout(fix,300);setTimeout(fix,1000);
-  CR.map.on('click',e=>{CR.start=[e.latlng.lat,e.latlng.lng];CR.seed=0;draw()});
-  if(CR.start){CR.map.setView(CR.start,15);draw();return}CR.map.setView([37.5665,126.978],13);
-  if(!navigator.geolocation){$('#cs').textContent='위치를 쓸 수 없어요. 지도를 눌러 출발점을 정해 주세요.';return}
-  const ok=p=>{if(vw!==CR.view)return;CR.start=[p.coords.latitude,p.coords.longitude];CR.map.setView(CR.start,15);draw()};
-  navigator.geolocation.getCurrentPosition(ok,()=>navigator.geolocation.getCurrentPosition(ok,()=>{if(vw===CR.view)$('#cs').textContent='📍 위치를 찾지 못했어요. 지도를 눌러 출발점을 정해 주세요.'},{enableHighAccuracy:false,timeout:10000,maximumAge:300000}),{enableHighAccuracy:true,timeout:8000,maximumAge:60000})
- }).catch(()=>{if(vw===CR.view&&$('#cs'))$('#cs').textContent='지도를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.'})}
+  CR.map=L.map(el,{zoomControl:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(CR.map);CR.layer=L.layerGroup().addTo(CR.map);CR.points=L.layerGroup().addTo(CR.map);
+  CR.map.setView(CR.start||[37.5665,126.978],CR.start?15:13);
+  const fix=()=>{if(CR.map&&el.isConnected)CR.map.invalidateSize()};requestAnimationFrame(fix);setTimeout(fix,300);
+  CR.map.on('click',e=>{if(!active())return;const point=[e.latlng.lat,e.latlng.lng];if(!validPoint(point))return;if(!CR.picking){$('#pointHint').textContent='바꿀 지점의 선택 버튼을 누른 뒤 지도를 눌러 주세요.';return}setCoursePoint(CR.picking,point)});
+  $('#cloc').disabled=false;$('#cfrom').disabled=false;$('#cto').disabled=false;updateCoursePoints();$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.';
+ }).catch(()=>{if(active()){$('#cs').textContent='지도를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.';$('#pointHint').textContent='지도 연결 후 출발점과 귀환점을 선택할 수 있어요.'}})}
+function validPoint(p){return Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<85&&Math.abs(p[1])<=180}
+function invalidateCourse(){drawing++;CR.last=null;CR.err=true;CR.cands=[];if(CR.layer)CR.layer.clearLayers();if($('#cst')){$('#cst').disabled=true;$('#cst').textContent='코스를 확인한 뒤 시작'}if($('#cch'))$('#cch').innerHTML='';if($('#crg'))$('#crg').hidden=true;if($('#cs'))$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.'}
+function setCoursePoint(which,point){if(!validPoint(point))return;CR.locating++;CR[which]=point;CR.seed=0;CR.picking=which==='start'&&CR.separate&&!CR.end?'end':null;invalidateCourse();updateCoursePoints()}
+function updateCoursePoints(){if(!$('#pointHint'))return;
+ $('#cto').hidden=!CR.separate;$('#cfrom').setAttribute('aria-pressed',String(CR.picking==='start'));$('#cto').setAttribute('aria-pressed',String(CR.picking==='end'));
+ $('#pointHint').textContent=CR.picking==='end'?'출발점과 귀환점이 다르면 두 곳을 모두 표시해 주세요. 이제 지도에서 귀환점을 눌러 주세요.':CR.picking==='start'?'현재 위치를 이용하거나 지도를 눌러 출발점을 정해 주세요.':CR.separate?'출발점과 귀환점을 확인하고 코스를 만들어 주세요.':'출발점으로 돌아오는 코스를 만들어요.';
+ $('#pointStatus').textContent=(CR.start?'● 출발점 선택됨':'출발점 미선택')+(CR.separate?(CR.end?' · ◆ 귀환점 선택됨':' · 귀환점 미선택'):' · 같은 곳으로 귀환');
+ $('#cgo').disabled=!CR.map||!CR.start||(CR.separate&&!CR.end);
+ if(!CR.points)return;CR.points.clearLayers();
+ const mark=(point,label,color)=>L.circleMarker(point,{radius:9,color:'#fff',weight:3,fillColor:color,fillOpacity:1,interactive:false}).addTo(CR.points).bindTooltip(label,{permanent:true,direction:'top',className:'point-label'});
+ if(CR.start)mark(CR.start,CR.separate?'출발':'출발 · 귀환','#0b7a5a');if(CR.separate&&CR.end)mark(CR.end,'귀환','#2563eb');
+}
 const OSRM='https://routing.openstreetmap.de/routed-foot/route/v1/foot/';
-async function route(pts){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),7000);try{const r=await fetch(OSRM+pts.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)).join(';')+'?overview=full&geometries=geojson&continue_straight=true',{signal:ac.signal});if(!r.ok)throw new Error('경로 서버 응답 '+r.status);const j=await r.json();if(!j.routes||!j.routes[0])throw new Error('경로를 찾지 못했어요');return j.routes[0]}finally{clearTimeout(tm)}}
+async function route(pts){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),7000);try{const r=await fetch(OSRM+pts.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)).join(';')+'?overview=full&geometries=geojson&continue_straight=true',{signal:ac.signal});if(!r.ok)throw new Error('경로 서버 응답 '+r.status);const j=await r.json();const rt=j.routes&&j.routes[0];if(!rt||!Number.isFinite(rt.distance)||rt.distance<=0||!Array.isArray(rt.geometry?.coordinates)||rt.geometry.coordinates.length<2||rt.geometry.coordinates.length>20000||!rt.geometry.coordinates.every(c=>Array.isArray(c)&&validPoint([c[1],c[0]])))throw new Error('경로를 찾지 못했어요');return rt}finally{clearTimeout(tm)}}
 // ---- 코스 품질 점수 (순수 함수: node 테스트 가능) ----
 const LQ={
  xy(ll,o){const k=Math.cos(o[0]*Math.PI/180);return ll.map(p=>[(p[1]-o[1])*111320*k,(p[0]-o[0])*111320])},
@@ -215,27 +234,28 @@ function circleLoop(s,km,rot){const r=km/(2*Math.PI),k=Math.cos(s[0]*Math.PI/180
 async function tryLoop(s,r,rot,n,want){try{const rt=await route(loopPts(s,r,rot,n));const ll=rt.geometry.coordinates.map(c=>[c[1],c[0]]);return{ll,r,rot,n,...LQ.score(ll,s,want)}}catch(e){return null}}
 const CC=['#0b7a5a','#2563eb','#ea7a12'];
 let drawing=0;
-async function draw(){if(!CR.start||!CR.map)return;const my=++drawing,t=CR.target,want=t.km,s=CR.start;const cs=$('#cs');if(!cs)return;CR.last=null;CR.err=true;if($('#cst'))$('#cst').disabled=true;cs.textContent='여러 코스를 만들어 비교하는 중… (최대 20초)';$('#cch')&&($('#cch').innerHTML='');
+async function draw(){if(!CR.start||!CR.map||(CR.separate&&!CR.end))return;const my=++drawing,t=CR.target,want=t.km,s=[...CR.start],end=CR.separate?[...CR.end]:null;const cs=$('#cs');if(!cs)return;CR.last=null;CR.err=true;CR.layer.clearLayers();CR.cands=[];$('#cst').disabled=true;$('#crg').hidden=true;cs.textContent=end?'출발점에서 귀환점까지 도보 경로를 찾는 중…':'여러 순환 코스를 비교하는 중…';$('#cch').innerHTML='';
+ if(end){try{const rt=await route([s,end]);if(my!==drawing||!cs.isConnected)return;const km=rt.distance/1000,minutes=Math.ceil(km*t.pace);if(minutes>t.min){cs.textContent=`두 지점 사이 도보 약 ${km.toFixed(2)}km · ${minutes}분으로 선택한 ${t.min}분을 넘어요. 지점이나 시간을 조정해 주세요.`;return}CR.cands=[{ll:rt.geometry.coordinates.map(c=>[c[1],c[0]]),km,pointToPoint:true}];showCourses()}catch{if(my===drawing&&cs.isConnected)cs.textContent='두 지점 사이의 도보 경로를 찾지 못했어요. 출발점·귀환점을 바꾸거나 다시 시도해 주세요.'}return}
+
  const base=(CR.seed*0.9+0.3),r0=want/(2*Math.PI)*0.8,jobs=[];
  for(let i=0;i<6;i++)jobs.push(tryLoop(s,r0,base+i*Math.PI/3,i%2?5:4,want));
- let c=(await Promise.all(jobs)).filter(Boolean);if(my!==drawing)return;
+ let c=(await Promise.all(jobs)).filter(Boolean);if(my!==drawing||!cs.isConnected)return;
  // 거리 맞추기: 상위 후보 반지름 보정 후 재요청
- for(let k=0;k<2&&c.length;k++){c.sort((a,b)=>a.err-b.err+(a.ov-b.ov)*2);const seen=new Set(),top=[];for(const x of c){if(seen.has(x.rot))continue;seen.add(x.rot);if(x.err>0.07&&x.ov<0.25)top.push(x);if(top.length===4)break}if(!top.length)break;const more=(await Promise.all(top.map(x=>tryLoop(s,x.r*Math.max(0.5,Math.min(1.8,want/x.km)),x.rot,x.n,want)))).filter(Boolean);if(my!==drawing)return;c=c.concat(more)}
+ for(let k=0;k<2&&c.length;k++){c.sort((a,b)=>a.err-b.err+(a.ov-b.ov)*2);const seen=new Set(),top=[];for(const x of c){if(seen.has(x.rot))continue;seen.add(x.rot);if(x.err>0.07&&x.ov<0.25)top.push(x);if(top.length===4)break}if(!top.length)break;const more=(await Promise.all(top.map(x=>tryLoop(s,x.r*Math.max(0.5,Math.min(1.8,want/x.km)),x.rot,x.n,want)))).filter(Boolean);if(my!==drawing||!cs.isConnected)return;c=c.concat(more)}
  c.sort((a,b)=>a.s-b.s);const pick=[];for(const x of c){if(x.err>0.3||Math.ceil(x.km*t.pace)>t.min)continue;if(pick.some(p=>Math.abs(p.rot-x.rot)<0.01))continue;pick.push(x);if(pick.length===3)break}
  for(const x of c){if(pick.length>=3)break;if(Math.ceil(x.km*t.pace)<=t.min&&x.err<=0.45&&x.ov<0.3&&!pick.includes(x)&&!pick.some(p=>Math.abs(p.rot-x.rot)<0.01))pick.push(x)}
  if(!CR.map)return;CR.layer.clearLayers();
  if(!pick.length){CR.cands=[];CR.last=null;CR.err=true;cs.textContent='이 시간 안에 돌아오는 도보 경로를 찾지 못했어요. 출발점을 바꾸거나 다시 시도해 주세요. 홈에서는 지도 없이 운동을 시작할 수 있어요.';return}else CR.cands=pick;
- CR.lines=CR.cands.map((x,i)=>{const pl=L.polyline(x.ll,{color:x.approx?'#b45309':CC[i],weight:4,opacity:.45,dashArray:x.approx?'10 8':null}).addTo(CR.layer);pl.on('click',()=>selC(i));return pl});
- L.circleMarker(s,{radius:9,color:'#fff',weight:3,fillColor:'#b42318',fillOpacity:1}).addTo(CR.layer).bindTooltip('출발·도착');
- const ch=$('#cch');if(ch){ch.innerHTML=CR.cands.map((x,i)=>`<button class="ghost chip cc" data-ci="${i}" style="--c:${x.approx?'#b45309':CC[i]}">${x.approx?'대략 코스':'코스 '+'ABC'[i]} · ${x.km.toFixed(2)}km · 약 ${Math.round(x.km*t.pace)}분</button>`).join('');ch.querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>selC(+b.dataset.ci))}
- CR.err=false;if($('#cst')){$('#cst').disabled=false;$('#cst').textContent='확인한 코스로 운동 시작'}selC(0)}
-function selC(i){const x=CR.cands&&CR.cands[i];if(!x)return;const t=CR.target;CR.sel=i;
+ showCourses()}
+function showCourses(){CR.lines=CR.cands.map((x,i)=>{const pl=L.polyline(x.ll,{color:CC[i],weight:4,opacity:.45,bubblingMouseEvents:false}).addTo(CR.layer);pl.on('click',()=>selC(i));return pl});
+ const ch=$('#cch');ch.innerHTML=CR.cands.map((x,i)=>`<button class="ghost chip cc" data-ci="${i}" style="--c:${CC[i]}">${x.pointToPoint?'출발 → 귀환':'코스 '+'ABC'[i]} · ${x.km.toFixed(2)}km · 약 ${Math.ceil(x.km*CR.target.pace)}분</button>`).join('');ch.querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>selC(+b.dataset.ci));
+ CR.err=false;$('#cst').disabled=false;$('#cst').textContent='확인한 코스로 운동 시작';$('#crg').hidden=CR.separate;selC(0)}
+function selC(i){const x=CR.cands&&CR.cands[i];if(!x||!$('#cs'))return;const t=CR.target;CR.sel=i;
  CR.lines.forEach((pl,j)=>{pl.setStyle({weight:j===i?7:4,opacity:j===i?.95:.35});if(j===i)pl.bringToFront()});
  document.querySelectorAll('#cch .cc').forEach((b,j)=>b.classList.toggle('on',j===i));
- CR.map.invalidateSize();CR.map.fitBounds(CR.lines[i].getBounds(),{padding:[24,24]});
- const est=Math.round(x.km*t.pace);CR.last={km:r1(x.km),min:est};
- $('#cs').innerHTML=x.approx?`🧭 대략 코스 <b>${x.km.toFixed(2)}km</b> · 예상 <b>${est}분</b><br><span class="mut" style="font-size:15px">도보 경로를 찾지 못해 목표 거리만큼의 원을 그렸어요. 실제 길을 따라 비슷하게 돌아 주세요. “다른 코스”로 다시 시도할 수 있어요.</span>`
- :`🚶 코스 ${'ABC'[i]} · 한 바퀴 <b>${x.km.toFixed(2)}km</b> · 예상 <b>${est}분</b><br><span class="mut" style="font-size:15px">목표 ${t.km}km 대비 ${Math.round((x.km/t.km-1)*100)}% · 겹치는 길 ${Math.round(x.ov*100)}%${CR.cands.length>1?' · 선이나 아래 버튼을 눌러 골라 보세요':''}</span>`}
+ CR.map.invalidateSize();CR.map.fitBounds(CR.lines[i].getBounds(),{padding:[36,36]});
+ const est=Math.ceil(x.km*t.pace);CR.last={km:r1(x.km),min:est};
+ $('#cs').textContent=`${x.pointToPoint?'출발 → 귀환':'출발점으로 돌아오기'} · ${x.km.toFixed(2)}km · 약 ${est}분`}
 
 // ===== AI 코치 (Workers AI, /api/coach). 기록은 기기에만, 요청엔 최소 정보만 보냄 =====
 let lastAsk=0,CO=null,asking=false;

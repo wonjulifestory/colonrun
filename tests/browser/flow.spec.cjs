@@ -63,11 +63,11 @@ test('existing v15 records survive the new setup and accounting changes',async({
 test('route failure does not draw an invented loop or allow a route start',async({page})=>{
  await page.addInitScript(()=>{
   const map={setView(){return this},invalidateSize(){},on(){},remove(){}};
-  window.L={map:()=>map,tileLayer:()=>({addTo(){}}),layerGroup:()=>({addTo(){return this},clearLayers(){}}),polyline(){throw new Error('Unexpected invented route')}};
+  window.L={map:()=>map,tileLayer:()=>({addTo(){}}),layerGroup:()=>({addTo(){return this},clearLayers(){}}),circleMarker:()=>({addTo(){return this},bindTooltip(){return this}}),polyline(){throw new Error('Unexpected invented route')}};
   Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(cb){cb({coords:{latitude:37.5665,longitude:126.978}})}}});
  });
  await page.route('https://routing.openstreetmap.de/**',r=>r.fulfill({status:503,body:'unavailable'}));
- await setup(page);await page.locator('#crs').click();await expect(page.locator('#cs')).toContainText('도보 경로를 찾지 못했어요');await expect(page.locator('#cst')).toBeDisabled();await expect(page.locator('#cch button')).toHaveCount(0);
+ await setup(page);await page.locator('#crs').click();await page.locator('#cloc').click();await page.locator('#cgo').click();await expect(page.locator('#cs')).toContainText('도보 경로를 찾지 못했어요');await expect(page.locator('#cst')).toBeDisabled();await expect(page.locator('#cch button')).toHaveCount(0);
 });
 test('service worker controller changes do not reload an active workout',async({browser})=>{
  const context=await browser.newContext({serviceWorkers:'allow',viewport:{width:390,height:844}});
