@@ -282,10 +282,15 @@ const LQ={
 };
 function loopPts(s,rKm,rot,n=4){const k=Math.cos(s[0]*Math.PI/180),pts=[s],cLat=s[0]+rKm/111.32*Math.cos(rot),cLon=s[1]+rKm/(111.32*k)*Math.sin(rot);
  for(let i=1;i<n;i++){const a=rot+Math.PI+i*2*Math.PI/n;pts.push([cLat+rKm/111.32*Math.cos(a),cLon+rKm/(111.32*k)*Math.sin(a)])}pts.push(s);return pts}
-function circleLoop(s,km,rot){const r=km/(2*Math.PI),k=Math.cos(s[0]*Math.PI/180),cLat=s[0]+r/111.32*Math.cos(rot),cLon=s[1]+r/(111.32*k)*Math.sin(rot),out=[];
- for(let i=0;i<=48;i++){const a=rot+Math.PI+i*2*Math.PI/48;out.push([cLat+r/111.32*Math.cos(a),cLon+r/(111.32*k)*Math.sin(a)])}return out}
 async function tryLoop(s,r,rot,n,want,generation){try{const rt=await route(loopPts(s,r,rot,n),generation);const ll=rt.geometry.coordinates.map(c=>[c[1],c[0]]);return{ll,r,rot,n,provider:rt.provider,...LQ.score(ll,s,want)}}catch(e){if(e.code==='no_route')return null;throw e}}
 const CC=['#0b7a5a','#2563eb','#ea7a12'];
+// 겹침 한도: 기존 1차 선택 기준(0.35)을 2차 선택까지 모든 단계에 적용한다. 같은 길을 되돌아오는 왕복에 가까운 경로는 순환 코스로 뽑지 않는다.
+const MAX_OV=0.35;
+// c는 점수 오름차순. 1차: 서로 다른 방향·모양, 2차: 모양만 다르면 채움. 두 단계 모두 시간 안(fit)이고 겹침이 한도 이하여야 한다.
+function chooseLoops(c,fit,same){const pick=[],ok=x=>fit(x)&&x.ov<=MAX_OV;
+ for(const x of c){if(!ok(x)||pick.some(p=>Math.abs(p.rot-x.rot)<0.01||same(p,x)))continue;pick.push(x);if(pick.length===3)break}
+ for(const x of c){if(pick.length>=3)break;if(ok(x)&&!pick.includes(x)&&!pick.some(p=>same(p,x)))pick.push(x)}
+ return pick}
 let drawing=0;
 async function draw(){const view=CR.view,generation=drawing+1;try{await drawCourse()}catch(e){if(e.code!=='cancelled'&&generation===drawing&&view===CR.view&&$('#cs'))$('#cs').textContent=e.message||'경로를 확인하지 못했어요. 다시 시도해 주세요.'}}
 async function drawCourse(){if(!CR.start||!CR.map||(CR.separate&&!CR.end))return;const my=++drawing,t=CR.target,want=t.km,s=[...CR.start],end=CR.separate?[...CR.end]:null;const cs=$('#cs');if(!cs)return;CR.savedId=null;$('#csave').hidden=true;$('#routeSource').hidden=true;CR.last=null;CR.err=true;CR.layer.clearLayers();CR.cands=[];$('#cst').disabled=true;$('#crg').hidden=true;cs.textContent=end?'출발점에서 귀환점까지 도보 경로를 찾는 중…':'여러 순환 코스를 비교하는 중…';$('#cch').innerHTML='';
@@ -301,11 +306,10 @@ async function drawCourse(){if(!CR.start||!CR.map||(CR.separate&&!CR.end))return
   for(const x of todo){if(my!==drawing||!cs.isConnected)return;cs.textContent=`코스 거리 맞추는 중 · ${k+1}/2`;const m=await tryLoop(s,x.r*Math.max(0.35,Math.min(1.8,tgt/x.km)),x.rot,x.n,want,my);if(m)c.push(m)}}
  if(my!==drawing||!cs.isConnected)return;
  c.sort((a,b)=>a.s-b.s);const pick=[],same=(a,b)=>LQ.similar(a.ll,b.ll,s)>0.85;
- for(const x of c){if(!fit(x)||x.ov>0.35||pick.some(p=>Math.abs(p.rot-x.rot)<0.01||same(p,x)))continue;pick.push(x);if(pick.length===3)break}
- for(const x of c){if(pick.length>=3)break;if(fit(x)&&!pick.includes(x)&&!pick.some(p=>same(p,x)))pick.push(x)}
+ pick.push(...chooseLoops(c,fit,same));
  pick.sort((a,b)=>a.s-b.s);
  if(!CR.map)return;CR.layer.clearLayers();
- if(!pick.length){CR.cands=[];CR.last=null;CR.err=true;cs.textContent='이 시간 안에 돌아오는 도보 경로를 찾지 못했어요. 출발점을 바꾸거나 다시 시도해 주세요. 홈에서는 지도 없이 운동을 시작할 수 있어요.';return}else CR.cands=pick;
+ if(!pick.length){CR.cands=[];CR.last=null;CR.err=true;const loops=c.filter(x=>x.ov<=MAX_OV).length;cs.textContent=(c.length&&!loops?`찾은 도보 경로 ${c.length}개가 모두 같은 길을 되돌아오는 왕복에 가까워서 순환 코스로 보여드리지 않아요. 왕복이나 직선 원으로 대신 그리지 않았어요. 출발점을 큰길·공원 쪽으로 옮기거나 시간을 늘려 보세요.`:'이 시간 안에 돌아오는 도보 경로를 찾지 못했어요. 출발점을 바꾸거나 다시 시도해 주세요.')+' 홈에서는 지도 없이 운동을 시작할 수 있어요.';return}else CR.cands=pick;
  showCourses()}
 function showCourses(){CR.map.invalidateSize();CR.map.fitBounds(CR.cands.flatMap(x=>x.ll),{padding:[36,36],animate:false});CR.lines=CR.cands.map((x,i)=>{const pl=CR.api.polyline(x.ll,{color:CC[i],weight:4,opacity:.45,bubblingMouseEvents:false}).addTo(CR.layer);pl.on('click',()=>selC(i));return pl});
  const ch=$('#cch');ch.innerHTML=CR.cands.map((x,i)=>`<button class="ghost chip cc" data-ci="${i}" style="--c:${CC[i]}">${x.savedName?esc(x.savedName):x.pointToPoint?'출발 → 귀환':'코스 '+'ABC'[i]} · ${x.km.toFixed(2)}km · 약 ${Math.ceil(x.km*CR.target.pace)}분</button>`).join('');ch.querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>selC(+b.dataset.ci));
@@ -316,7 +320,8 @@ function selC(i){const x=CR.cands&&CR.cands[i];if(!x||!$('#cs'))return;const t=C
  const est=Math.ceil(x.km*t.pace);CR.last={km:r1(x.km),min:est};
  $('#routeSource').hidden=false;$('#routeSource').innerHTML=x.provider==='openrouteservice'?'경로: © <a href="https://openrouteservice.org/" target="_blank" rel="noopener noreferrer">openrouteservice.org</a> by HeiGIT · Map data © OpenStreetMap contributors':'경로: OSRM · Map data © OpenStreetMap contributors';
  const fits=est<=t.min;CR.err=!fits;$('#cst').disabled=!fits;$('#csave').hidden=!fits;$('#csave').textContent=CR.savedId?'이름 변경':'저장';
- $('#cs').textContent=`${x.savedName?'저장한 코스':x.pointToPoint?'출발 → 귀환':'출발점으로 돌아오기'} · ${x.km.toFixed(2)}km · 약 ${est}분`+(!fits?` · 오늘 계획 ${t.min}분보다 길어요. 더 짧은 코스를 선택해 주세요.`:'')}
+ $('#cs').textContent=`${x.savedName?'저장한 코스':x.pointToPoint?'출발 → 귀환':'출발점으로 돌아오기'} · ${x.km.toFixed(2)}km · 약 ${est}분`+(typeof x.ov==='number'&&!x.savedName&&!x.pointToPoint?` · 목표 ${t.km}km 대비 ${Math.round((x.km/t.km-1)*100)>0?'+':''}${Math.round((x.km/t.km-1)*100)}%`+(Math.round(x.ov*100)>=1?` · ⚠ 같은 길을 다시 지나는 구간 ${Math.round(x.ov*100)}% (출발점 주변 길 때문일 수 있어요)`:' · 같은 길 되풀이 없음'):'')
+  +(!fits?` · 오늘 계획 ${t.min}분보다 길어요. 더 짧은 코스를 선택해 주세요.`:'')}
 
 // Saved routes stay on this device, alongside existing exercise records.
 function validSavedCourse(c){return !!c&&c.version===1&&typeof c.id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(c.id)&&typeof c.name==='string'&&!!c.name.trim()&&c.name.length<=40&&typeof c.createdAt==='string'&&Number.isFinite(Date.parse(c.createdAt))&&validPoint(c.start)&&typeof c.separate==='boolean'&&(!c.separate||validPoint(c.end))&&Number.isFinite(c.km)&&c.km>0&&c.km<=100&&Number.isFinite(c.minutes)&&c.minutes>=5&&c.minutes<=60&&Number.isFinite(c.pace)&&c.pace>=5&&c.pace<=30&&Array.isArray(c.ll)&&c.ll.length>=2&&c.ll.length<=20000&&c.ll.every(validPoint)}
