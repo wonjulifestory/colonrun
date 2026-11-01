@@ -341,3 +341,5 @@
 - [x] 검증: `node --test tests/*.test.cjs` 21개 통과(새 `tests/loop.test.cjs` 7개 포함). `python build.py`로 worker.js 재생성 후 로컬 미리보기(127.0.0.1:8766)에서 실제 OSRM으로 개포동 5km 목표 → 후보 3개(4.95/4.44/3.56km, 겹침 0%), "목표 5km 대비 -1% · 같은 길 되풀이 없음" 표시. 강제 시험: 전부 왕복이면 후보 0개 + 위 안내 + 시작 버튼 비활성, 경로 없음이면 기존 안내 + 시작 버튼 비활성.
 - [ ] 한계: 겹침 판정은 지도 선 근접도(15m)라 OSRM·ORS 모두에 같은 기준을 쓰지만 도로 구간·방향 기준은 아님(ORS는 구간 정보를 주지 않음). 막다른 길뿐인 실제 위치와 ORS 폴백 경로, 폰 화면(문구 줄바꿈)은 확인하지 못함. Playwright 브라우저 테스트(`npm run test:browser`)는 실행하지 않음.
 - [x] 2026-11-01 Claude: 버전을 v27로 올림(`index.html` APPV·스크립트 쿼리, `version.json`, `sw.js` 캐시 이름), `python build.py`로 worker.js 재생성, 테스트 21개 통과 후 커밋·푸시. 배포 결과는 아래 줄에 기록.
+- [x] 2026-11-01 Claude: 운영 배포 완료. 커밋 `00c847b` 푸시 후 `node scripts/deploy_pages.mjs colonrun`(배포 ID 29d5fb39, Cloudflare Pages). 배포 토큰은 Codex가 쓰던 방식대로 wrangler 로그인 파일의 값을 그 명령 한 번에만 환경변수로 사용하고 출력·기록하지 않음(사용자 요청 "커밋 푸쉬 배포"에 따라). 확인: https://colonrun.pages.dev 의 `version.json`이 v27, `app.js`에 `chooseLoops` 있고 `circleLoop` 없음, 첫 화면 HTTP 200.
+- [ ] 폰에서 코스 화면 확인 필요(문구 줄바꿈, 시작 버튼 비활성). 설치된 웹앱은 한 번 완전히 닫았다 열어야 v27이 반영될 수 있음.
