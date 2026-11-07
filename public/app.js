@@ -225,8 +225,12 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
   </div>
   <div id="tabContentAuto" ${CR.tab==='auto'?'':'hidden'}>
    <div class="course-controls">
-    <div class="row point-buttons"><button class="ghost" id="cloc" disabled>현재 위치</button><button class="ghost" id="cfrom" disabled>출발점 선택</button><button class="ghost" id="cto" hidden disabled>귀환점 선택</button></div>
-    <div class="course-options"><label class="return-choice"><input id="cdifferent" type="checkbox" ${CR.separate?'checked':''}>다른 곳에서 마치기</label><details id="distanceMenu" class="course-menu"><summary><span id="ci">${t.km}km · ${t.min}분</span> 조정</summary><div class="course-popover"><div class="row"><label>거리 (km)<input id="ckm" type="number" step="0.1" min="0.3" max="12" value="${t.km}"></label><label>시간 (분)<input id="cmin" type="number" min="5" max="60" value="${t.min}"></label></div><button class="ghost" id="distanceClose">적용</button></div></details></div>
+    <div class="row point-buttons">
+     <button class="ghost" id="cloc" disabled>현재 위치</button>
+     <button class="ghost" id="cfrom" disabled>출발점선택(반환점 동일)</button>
+     <button class="ghost" id="cto" disabled>반환점 선택</button>
+    </div>
+    <div class="course-options"><label class="return-choice" style="display:none"><input id="cdifferent" type="checkbox" ${CR.separate?'checked':''}>다른 곳에서 마치기</label><details id="distanceMenu" class="course-menu"><summary><span id="ci">${t.km}km · ${t.min}분</span> 조정</summary><div class="course-popover"><div class="row"><label>거리 (km)<input id="ckm" type="number" step="0.1" min="0.3" max="12" value="${t.km}"></label><label>시간 (분)<input id="cmin" type="number" min="5" max="60" value="${t.min}"></label></div><button class="ghost" id="distanceClose">적용</button></div></details></div>
     <p id="pointHint" role="status">현재 위치 또는 지도를 눌러 출발점을 정하세요.</p><p id="pointStatus" class="visually-hidden"></p>
    </div>
   </div>
@@ -294,8 +298,8 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
  }});
  if($('#btnFreeToggle'))$('#btnFreeToggle').onclick=toggleFreeTracking;
  if($('#chome'))$('#chome').onclick=saveHomeStart;
- $('#cfrom').onclick=()=>{CR.locating++;CR.picking='start';updateCoursePoints()};
- $('#cto').onclick=()=>{CR.locating++;CR.picking='end';updateCoursePoints()};
+ $('#cfrom').onclick=()=>{CR.locating++;CR.separate=false;if($('#cdifferent'))$('#cdifferent').checked=false;CR.end=null;CR.picking='start';invalidateCourse();updateCoursePoints()};
+ $('#cto').onclick=()=>{CR.locating++;CR.separate=true;if($('#cdifferent'))$('#cdifferent').checked=true;CR.picking='end';invalidateCourse();updateCoursePoints()};
  $('#cdifferent').onchange=e=>{CR.locating++;CR.separate=e.target.checked;CR.picking=!CR.start?'start':CR.separate&&!CR.end?'end':null;invalidateCourse();updateCoursePoints()};
  for(const id of ['ckm','cmin'])$('#'+id).oninput=()=>invalidateCourse();
  $('#cgo').onclick=()=>{const km=+$('#ckm').value,mn=+$('#cmin').value;if(!(Number.isFinite(km)&&km>=0.3&&km<=12&&Number.isFinite(mn)&&mn>=5&&mn<=60&&mn/km>=5&&mn/km<=30))return alert('거리와 시간을 확인해 주세요');CR.target={km,min:mn,pace:r1(mn/km),activity:CR.target.activity};CR.seed=0;$('#distanceMenu').open=false;$('#ci').textContent=`${km}km · ${mn}분`;CR.picking=null;updateCoursePoints();draw()};
@@ -409,13 +413,14 @@ function validPoint(p){return Array.isArray(p)&&p.length===2&&Number.isFinite(p[
 function invalidateCourse(){drawing++;CR.savedId=null;if($('#csave'))$('#csave').hidden=true;if($('#routeSource'))$('#routeSource').hidden=true;CR.last=null;CR.err=true;CR.cands=[];if(CR.layer)CR.layer.clearLayers();if($('#cst')){$('#cst').disabled=true;$('#cst').textContent='코스 선택 후 시작'}if($('#cch'))$('#cch').innerHTML='';if($('#crg'))$('#crg').hidden=true;if($('#cs'))$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.'}
 function setCoursePoint(which,point){if(!validPoint(point))return;CR.locating++;CR[which]=point;CR.seed=0;CR.picking=which==='start'&&CR.separate&&!CR.end?'end':null;invalidateCourse();updateCoursePoints()}
 function updateCoursePoints(){if(!$('#pointHint'))return;
- $('#cto').hidden=!CR.separate;$('#cfrom').setAttribute('aria-pressed',String(CR.picking==='start'));$('#cto').setAttribute('aria-pressed',String(CR.picking==='end'));
- $('#pointHint').textContent=CR.picking==='end'?'출발점과 귀환점이 다르면 두 곳을 모두 표시해 주세요. 이제 지도에서 귀환점을 눌러 주세요.':CR.picking==='start'?'현재 위치를 이용하거나 지도를 눌러 출발점을 정해 주세요.':CR.separate?'출발점과 귀환점을 확인하고 코스를 만들어 주세요.':'출발점으로 돌아오는 코스를 만들어요.';
- $('#pointStatus').textContent=(CR.start?'● 출발점 선택됨':'출발점 미선택')+(CR.separate?(CR.end?' · ◆ 귀환점 선택됨':' · 귀환점 미선택'):' · 같은 곳으로 귀환');
+ $('#cfrom').setAttribute('aria-pressed',String(!CR.separate&&CR.picking==='start'));
+ $('#cto').setAttribute('aria-pressed',String(CR.separate||CR.picking==='end'));
+ $('#pointHint').textContent=CR.picking==='end'?'지도에서 반환점을 눌러 주세요.':CR.picking==='start'?'현재 위치를 이용하거나 지도를 눌러 출발점을 정해 주세요.':CR.separate?'출발점과 반환점을 확인하고 코스를 만들어 주세요.':'출발점으로 돌아오는 순환 코스를 만들어요.';
+ $('#pointStatus').textContent=(CR.start?'● 출발점 선택됨':'출발점 미선택')+(CR.separate?(CR.end?' · ◆ 반환점 선택됨':' · 반환점 미선택'):' · 같은 곳으로 반환');
  $('#cgo').disabled=!CR.map||!CR.start||(CR.separate&&!CR.end);if($('#chome'))$('#chome').disabled=!CR.start;
  if(!CR.points)return;CR.points.clearLayers();
  const mark=(point,label,color)=>CR.api.circleMarker(point,{radius:9,color:'#fff',weight:3,fillColor:color,fillOpacity:1,interactive:false}).addTo(CR.points).bindTooltip(label,{permanent:true,direction:'top',className:'point-label'});
- if(CR.start)mark(CR.start,CR.separate?'출발':'출발 · 귀환','#0b7a5a');if(CR.separate&&CR.end)mark(CR.end,'귀환','#2563eb');
+ if(CR.start)mark(CR.start,CR.separate?'출발':'출발 · 반환 동일','#0b7a5a');if(CR.separate&&CR.end)mark(CR.end,'반환점','#2563eb');
 }
 const OSRM='https://routing.openstreetmap.de/routed-foot/route/v1/foot/';
 const routeError=(code,message)=>Object.assign(new Error(message),{code});
