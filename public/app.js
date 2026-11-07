@@ -454,10 +454,68 @@ const LQ={
  round(P){let a=0;for(let i=1;i<P.length;i++)a+=P[i-1][0]*P[i][1]-P[i][0]*P[i-1][1];const L=LQ.len(P);return L?Math.min(1,4*Math.PI*Math.abs(a/2)/(L*L)):0},
  // 비슷한 정도: a의 점 중 b에서 25m 안에 있는 비율
  similar(a,b,o){const A=LQ.resample(LQ.xy(a,o),20),B=LQ.resample(LQ.xy(b,o),10);if(!A.length)return 1;let n=0;for(const p of A)if(B.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<25))n++;return n/A.length},
- score(ll,o,wantKm){const P=LQ.xy(ll,o),km=LQ.len(P)/1000,err=Math.abs(km-wantKm)/wantKm,ov=LQ.overlap(P),rd=LQ.round(P);return{km,err,ov,rd,s:err*5+ov*3+(1-rd)*2.5}}
+ score(ll,o,wantKm){
+ const P=LQ.xy(ll,o),km=LQ.len(P)/1000,err=Math.abs(km-wantKm)/wantKm,ov=LQ.overlap(P),rd=LQ.round(P);
+ // 경로 상에 공원/수변/돌담길 등 쾌적 보행길(Green Anchor) 근접 보너스
+ let anchorBonus = 0;
+ for(const a of GREEN_ANCHORS){
+  if(ll.some(p => Math.hypot((p[0]-a.lat)*111320, (p[1]-a.lng)*111320*Math.cos(o[0]*Math.PI/180)) < 120)){
+   anchorBonus += 1.5;
+  }
+ }
+ return {km,err,ov,rd,s:err*5 + ov*3 + (1-rd)*2.5 - Math.min(3.0, anchorBonus)};
+}
 };
-function loopPts(s,rKm,rot,n=4){const k=Math.cos(s[0]*Math.PI/180),pts=[s],cLat=s[0]+rKm/111.32*Math.cos(rot),cLon=s[1]+rKm/(111.32*k)*Math.sin(rot);
- for(let i=1;i<n;i++){const a=rot+Math.PI+i*2*Math.PI/n;pts.push([cLat+rKm/111.32*Math.cos(a),cLon+rKm/(111.32*k)*Math.sin(a)])}pts.push(s);return pts}
+
+// 서울 주요 쾌적 보행길 (공원, 천변, 고궁 둘레길 우선 경유 앵커)
+const GREEN_ANCHORS = [
+  { name: '덕수궁 돌담길/정동길', lat: 37.5645, lng: 126.9735, wts: 3 },
+  { name: '청계천 산책로', lat: 37.5695, lng: 126.9850, wts: 3 },
+  { name: '남산둘레길 북측순환로', lat: 37.5530, lng: 126.9920, wts: 3 },
+  { name: '여의도 한강공원 수변길', lat: 37.5285, lng: 126.9360, wts: 3 },
+  { name: '반포 서래섬 한강수변길', lat: 37.5090, lng: 126.9920, wts: 3 },
+  { name: '서울숲 숲길 산책로', lat: 37.5445, lng: 127.0385, wts: 3 },
+  { name: '올림픽공원 몽촌토성길', lat: 37.5210, lng: 127.1240, wts: 3 },
+  { name: '상암 평화의공원 난지연못길', lat: 37.5665, lng: 126.8925, wts: 3 },
+  { name: '보라매공원 트랙길', lat: 37.4935, lng: 126.9185, wts: 3 },
+  { name: '북서울꿈의숲 월영지길', lat: 37.6215, lng: 127.0425, wts: 3 },
+  { name: '양재천 메타세쿼이아 수변길', lat: 37.4855, lng: 127.0620, wts: 3 }
+];
+
+function getNearestAnchor(s, maxKm){
+ let best=null, minD=Infinity;
+ for(const a of GREEN_ANCHORS){
+  const d = calcDistance(s, [a.lat, a.lng]);
+  if(d <= maxKm && d < minD){
+   minD = d;
+   best = { ...a, dist: d };
+  }
+ }
+ return best;
+}
+
+function loopPts(s,rKm,rot,n=4){
+ const k=Math.cos(s[0]*Math.PI/180);
+ // 주변 쾌적 보행길(공원, 천변, 돌담길 등)이 목표 거리 안에 있으면 해당 방향으로 경유점을 끌어당김
+ const anchor = getNearestAnchor(s, rKm * 2.2);
+ let cLat=s[0]+rKm/111.32*Math.cos(rot), cLon=s[1]+rKm/(111.32*k)*Math.sin(rot);
+ if(anchor && anchor.dist > 0.05){
+  // 앵커 방향으로 중심점을 45% 유인
+  const aAngle = Math.atan2((anchor.lng - s[1]) * k, anchor.lat - s[0]);
+  const diff = Math.abs(rot - aAngle);
+  if(diff < Math.PI * 0.75){
+   cLat = cLat * 0.55 + anchor.lat * 0.45;
+   cLon = cLon * 0.55 + anchor.lng * 0.45;
+  }
+ }
+ const pts=[s];
+ for(let i=1;i<n;i++){
+  const a=rot+Math.PI+i*2*Math.PI/n;
+  pts.push([cLat+rKm/111.32*Math.cos(a),cLon+rKm/(111.32*k)*Math.sin(a)]);
+ }
+ pts.push(s);
+ return pts;
+}
 async function tryLoop(s,r,rot,n,want,generation){try{const rt=await route(loopPts(s,r,rot,n),generation);const ll=rt.geometry.coordinates.map(c=>[c[1],c[0]]);return{ll,r,rot,n,provider:rt.provider,...LQ.score(ll,s,want)}}catch(e){if(e.code==='no_route')return null;throw e}}
 const CC=['#0b7a5a','#2563eb','#ea7a12'];
 // 겹침 한도: 기존 1차 선택 기준(0.35)을 2차 선택까지 모든 단계에 적용한다. 같은 길을 되돌아오는 왕복에 가까운 경로는 순환 코스로 뽑지 않는다.
