@@ -1,4 +1,4 @@
-const C='colonrun-v27',A=['/','/index.html','/planning.js?v27','/maps.js?v27','/app.js?v27','/style.css','/manifest.webmanifest','/icon.svg'];
+const C='colonrun-v28',A=['/','/index.html','/planning.js?v28','/maps.js?v28','/app.js?v28','/style.css','/manifest.webmanifest','/icon.svg','/seoul_courses.json','/seoul_amenities.json'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(A.map(u=>new Request(u,{cache:'reload'})))));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('colonrun-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/'))return;e.respondWith(fetch(e.request,{cache:'no-store'}).then(n=>{if(n.ok){const copy=n.clone();caches.open(C).then(c=>c.put(e.request,copy))}return n}).catch(async()=>{const hit=await caches.match(e.request);if(hit)return hit;if(e.request.mode==='navigate')return (await caches.match('/index.html'))||Response.error();return Response.error()}))});

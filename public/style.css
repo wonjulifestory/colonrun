@@ -75,3 +75,36 @@ body[data-view=course] header{padding-top:8px}body[data-view=course] header h1{f
 .course-screen .map-frame{margin:4px 0 8px;padding:0 14px;border-radius:16px}.course-screen .map{width:100%!important;height:clamp(260px,calc(100vh - 470px),520px)!important;height:clamp(260px,calc(100svh - 470px),520px)!important}.course-screen .map-frame-head{padding:6px 0;gap:2px 8px}.course-screen .map-frame-head h2{font-size:14px}.course-screen .map-frame-head span{font-size:11px}.course-screen .map-frame-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;padding:5px 0}.course-screen .map-frame-foot #mapScrollHint,.course-screen .map-frame-foot #mapProvider{font-size:11px;margin:0;font-weight:400}.course-results button{min-height:44px;font-size:16px;padding:8px 10px;margin:0}.course-results .row{gap:8px}.course-build #crg{flex:0 0 112px}.course-results #cch{min-height:38px;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:5px 0;scrollbar-width:thin}.course-results #cch button{flex:none;min-height:34px;font-size:13px;padding:5px 10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.course-results #cs{font-size:13px;line-height:1.4;min-height:1.4em;margin:3px 0 5px}.course-start #csave{flex:0 0 88px}.course-results #routeSource{font-size:10px;line-height:1.4;margin:5px 0 0;min-height:2.8em}
 
 body[data-view=course]>header{display:none}
+
+
+/* POI amenities and UI enhancements */
+.poi-toggles{display:flex;gap:6px;align-items:center;margin:4px 0 6px}
+.poi-btn{flex:1;min-height:36px;font-size:13px;padding:4px 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.poi-btn.on{background:color-mix(in srgb,var(--pri) 15%,var(--card));border-color:var(--pri);color:var(--pri);font-weight:700}
+.naver-poi-marker{position:relative;width:24px;height:24px;pointer-events:none}
+.naver-poi-marker .poi-ico{display:flex;align-items:center;justify-content:center;width:24px;height:24px;background:#fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,0.3);font-size:13px}
+.naver-poi-marker.toilet .poi-ico{border:2px solid #2563eb}
+.naver-poi-marker.store .poi-ico{border:2px solid #ea580c}
+.naver-poi-marker .point-label{position:absolute;bottom:26px;left:12px;transform:translateX(-50%);white-space:nowrap;background:rgba(255,255,255,0.95);color:#162a23;font-size:11px;font-weight:600;padding:2px 6px;border-radius:4px;border:1px solid #ccd5ce;box-shadow:0 1px 3px rgba(0,0,0,0.2)}
+
+/* Preset & Free Walk Styling */
+.course-tabs{display:flex;gap:6px;margin:6px 0 10px}
+.tab-btn{flex:1;min-height:40px;font-size:14px;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--mut);padding:6px 10px;cursor:pointer}
+.tab-btn.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.preset-list{display:grid;grid-template-columns:1fr;gap:10px;margin:8px 0}
+.preset-card{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;cursor:pointer;transition:border-color .15s}
+.preset-card:hover,.preset-card:focus-visible{border-color:var(--pri)}
+.preset-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.preset-head b{font-size:16px;color:var(--fg)}
+.preset-head .badge{font-size:12px;font-weight:700;color:var(--pri);background:color-mix(in srgb,var(--pri) 12%,var(--card));padding:2px 8px;border-radius:8px}
+.preset-card p{margin:4px 0 0;font-size:13px;color:var(--mut)}
+
+/* Free walk live stats tracker */
+.free-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0;background:var(--bg);padding:10px;border-radius:14px}
+.free-stat-item{text-align:center}
+.free-stat-item span{display:block;font-size:12px;color:var(--mut)}
+.free-stat-item b{font-size:18px;color:var(--fg)}
+.intensity-pill{display:inline-block;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:700;margin:6px 0}
+.intensity-pill.mod{background:#dcfce7;color:#15803d}
+.intensity-pill.light{background:#fef9c3;color:#854d0e}
+.intensity-pill.vig{background:#fee2e2;color:#b91c1c}

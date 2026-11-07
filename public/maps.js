@@ -41,7 +41,20 @@ window.CourseMaps=(()=>{
    }}
   }
  }
- async function oldMap(){await leafletLoad();return{api:window.L,provider:'osm'}}
+ async function oldMap(){await leafletLoad();
+  const L = window.L;
+  const adapter = Object.assign({}, L, {
+   poiMarker(point, options){
+    let target;
+    return{addTo(g){target=g;return this},bindTooltip(label){
+     const icon = L.divIcon({className: 'osm-poi-marker '+(options.className||''), html: '<span class="poi-ico">'+(options.icon||'📍')+'</span><span class="point-label">'+label+'</span>', iconSize:[24,24], iconAnchor:[12,12]});
+     L.marker(point, {icon}).addTo(target);
+     return this;
+    }}
+   }
+  });
+  return{api:adapter,provider:'osm'};
+ }
  async function load(){if(!loading)loading=(async()=>{try{await naverLoad();return{api:naverAdapter(),provider:'naver'}}catch{return oldMap()}})().catch(e=>{loading=null;throw e});return loading}
  function fallback(){loading=oldMap().catch(e=>{loading=null;throw e});return loading}
  return{load,fallback};

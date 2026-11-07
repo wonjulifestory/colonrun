@@ -205,18 +205,94 @@ function planCard(){const pd=planDays(),sm=sessMin(),ti=(new Date().getDay()+6)%
 function bindPlan(){app.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{const i=+b.dataset.pd;let d=planDays();d=d.includes(i)?d.filter(x=>x!==i):[...d,i];if(!d.length)return;if(S.weekPlan&&S.weekPlan.week===wk())S.weekPlan.days=d;S.planDays=d;S.goalSess=d.length;save();home()})}
 
 // ===== 지도 코스 (NAVER 우선, Leaflet + OSM 백업; OSRM / ORS 도보 경로) =====
-const CR={target:null,map:null,start:null,end:null,separate:false,picking:'start',layer:null,points:null,seed:0,locating:0};
+const CR={target:null,map:null,start:null,end:null,separate:false,picking:'start',layer:null,points:null,seed:0,locating:0,showToilets:false,showStores:false,poiLayer:null,tab:'auto',freeTracking:false,freeWatchId:null,freePoints:[],freeDist:0,freeStartT:0,freeLastPos:null};
+let SEOUL_COURSES=[], SEOUL_AMENITIES={toilets:[],stores:[]};
+fetch('/seoul_courses.json').then(r=>r.json()).then(j=>{SEOUL_COURSES=j}).catch(()=>{});
+fetch('/seoul_amenities.json').then(r=>r.json()).then(j=>{SEOUL_AMENITIES=j}).catch(()=>{});
 window.addEventListener('colon-map-auth-failure',()=>{if(CR.provider!=='naver'||!$('#map'))return;const view=CR.view;CR.provider='switching';invalidateCourse();$('#mapProvider').textContent='기본 지도로 전환하는 중…';CourseMaps.fallback().then(()=>{if(view===CR.view&&$('#map'))course()}).catch(()=>{if(view===CR.view&&$('#map')){$('#mapProvider').textContent='지도를 불러오지 못했어요.';$('#cs').textContent='인터넷 연결을 확인하고 코스 화면을 다시 열어 주세요.';$('#cloc').disabled=true;$('#cfrom').disabled=true;$('#cto').disabled=true;$('#cgo').disabled=true}})});
 window.addEventListener('resize',()=>{if(CR.map&&$('#map'))CR.map.invalidateSize()});
 function defTarget(){const pace=S.pace||10,t=todayWorkout();return{min:t.minutes,km:r1(t.minutes/pace),pace,activity:t.activity}}
-function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.autoBeg===true;CR.autoBeg=false;const t=CR.target||(CR.target=defTarget());CR.last=null;CR.cands=[];CR.err=true;CR.picking=CR.start?null:'start';drawing++;CR.locating++;if(CR.map){try{CR.map.remove()}catch{}}CR.map=null;CR.layer=null;CR.points=null;
- app.innerHTML=`<div class="course-screen"><div class="course-toolbar"><h2>걷기 코스</h2><details id="savedCourseMenu" class="course-menu"><summary>저장한 코스</summary><div class="course-popover saved-courses"><div id="savedCourseList"></div><p id="courseNotice" class="small mut" role="status">위치를 포함해 이 기기에만 최대 10개 저장해요.</p><button class="ghost" id="savedCourseClose">닫기</button></div></details></div>
- <div class="course-controls"><div class="row point-buttons"><button class="ghost" id="cloc" disabled>현재 위치</button><button class="ghost" id="cfrom" disabled>출발점 선택</button><button class="ghost" id="cto" hidden disabled>귀환점 선택</button></div>
- <div class="course-options"><label class="return-choice"><input id="cdifferent" type="checkbox" ${CR.separate?'checked':''}>다른 곳에서 마치기</label><details id="distanceMenu" class="course-menu"><summary><span id="ci">${t.km}km · ${t.min}분</span> 조정</summary><div class="course-popover"><div class="row"><label>거리 (km)<input id="ckm" type="number" step="0.1" min="0.3" max="12" value="${t.km}"></label><label>시간 (분)<input id="cmin" type="number" min="5" max="60" value="${t.min}"></label></div><button class="ghost" id="distanceClose">적용</button></div></details></div>
- <p id="pointHint" role="status">현재 위치 또는 지도를 눌러 출발점을 정하세요.</p><p id="pointStatus" class="visually-hidden"></p></div>
- <section class="map-frame" aria-labelledby="mapTitle"><div class="map-frame-head"><h2 id="mapTitle">지도 창</h2><span>안쪽: 지도 이동 · 바깥: 화면 스크롤</span></div><div id="map" class="map" aria-label="지도를 눌러 출발점 또는 귀환점 선택" aria-describedby="mapScrollHint"></div><div class="map-frame-foot"><span id="mapScrollHint">↕ 바깥 여백에서 스크롤</span><span id="mapProvider" role="status">지도 연결 중…</span></div></section>
- <div class="course-results">${CR.setHome?'<button id="chome" disabled>이 곳을 기본 출발지로 저장</button>':''}<div class="row course-build"><button id="cgo" disabled>코스 만들기</button><button class="ghost" id="crg" hidden>다시 만들기</button></div><div id="cch" class="chips"></div><p id="cs" role="status">지도를 불러오는 중…</p><div class="row course-start"><button id="cst" disabled>코스 선택 후 시작</button><button id="csave" class="ghost" hidden>저장</button></div><p id="routeSource" class="mut small" hidden></p></div></div>`;
+function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.autoBeg===true;CR.autoBeg=false;const t=CR.target||(CR.target=defTarget());CR.last=null;CR.cands=[];CR.err=true;CR.picking=CR.start?null:'start';drawing++;CR.locating++;if(CR.map){try{CR.map.remove()}catch{}}CR.map=null;CR.layer=null;CR.points=null;CR.poiLayer=null;
+ app.innerHTML=`<div class="course-screen">
+  <div class="course-toolbar">
+   <h2>걷기 코스</h2>
+   <details id="savedCourseMenu" class="course-menu"><summary>저장한 코스</summary><div class="course-popover saved-courses"><div id="savedCourseList"></div><p id="courseNotice" class="small mut" role="status">위치를 포함해 이 기기에만 최대 10개 저장해요.</p><button class="ghost" id="savedCourseClose">닫기</button></div></details>
+  </div>
+  <div class="course-tabs" role="tablist">
+   <button class="tab-btn ${CR.tab==='auto'?'on':''}" id="tabAuto">내 주변 코스</button>
+   <button class="tab-btn ${CR.tab==='preset'?'on':''}" id="tabPreset">🌟 서울 대표 명소</button>
+   <button class="tab-btn ${CR.tab==='free'?'on':''}" id="tabFree">자유 산책</button>
+  </div>
+  <div id="tabContentAuto" ${CR.tab==='auto'?'':'hidden'}>
+   <div class="course-controls">
+    <div class="row point-buttons"><button class="ghost" id="cloc" disabled>현재 위치</button><button class="ghost" id="cfrom" disabled>출발점 선택</button><button class="ghost" id="cto" hidden disabled>귀환점 선택</button></div>
+    <div class="course-options"><label class="return-choice"><input id="cdifferent" type="checkbox" ${CR.separate?'checked':''}>다른 곳에서 마치기</label><details id="distanceMenu" class="course-menu"><summary><span id="ci">${t.km}km · ${t.min}분</span> 조정</summary><div class="course-popover"><div class="row"><label>거리 (km)<input id="ckm" type="number" step="0.1" min="0.3" max="12" value="${t.km}"></label><label>시간 (분)<input id="cmin" type="number" min="5" max="60" value="${t.min}"></label></div><button class="ghost" id="distanceClose">적용</button></div></details></div>
+    <p id="pointHint" role="status">현재 위치 또는 지도를 눌러 출발점을 정하세요.</p><p id="pointStatus" class="visually-hidden"></p>
+   </div>
+  </div>
+  <div id="tabContentPreset" ${CR.tab==='preset'?'':'hidden'}>
+   <div class="preset-list">
+    ${(SEOUL_COURSES.length?SEOUL_COURSES:[
+      {id:'seoul-yeouido',name:'여의도 한강공원 물빛광장 순환',desc:'시원한 한강 바람과 너른들판을 도는 대표 보행로',km:3.67,minutes:37},
+      {id:'seoul-banpo',name:'반포 한강공원 서래섬 둘레길',desc:'달빛광장과 버드나무 서래섬을 한 바퀴 도는 평지 산책로',km:1.74,minutes:18},
+      {id:'seoul-forest',name:'서울숲 바람의 언덕 & 거울연못',desc:'숲길과 연못, 메타세쿼이아 산책길이 어우러진 도심 힐링 코스',km:2.01,minutes:20},
+      {id:'seoul-olympic',name:'올림픽공원 몽촌토성 산책로',desc:'잔디 언덕과 흙길, 88호수를 감상하며 걷는 중강도 코스',km:2.67,minutes:27},
+      {id:'seoul-cheonggye',name:'청계천 물길 산책로 (청계광장~동대문)',desc:'차도와 분리된 물길 옆 쾌적한 보행 전용 산책로',km:3.23,minutes:32}
+    ]).map(c=>`<div class="preset-card" data-preset="${c.id}"><div class="preset-head"><b>${esc(c.name)}</b><span class="badge">${c.km}km · 약 ${c.minutes}분</span></div><p>${esc(c.desc)}</p></div>`).join('')}
+   </div>
+  </div>
+  <div id="tabContentFree" ${CR.tab==='free'?'':'hidden'}>
+   <div class="card" style="margin:4px 0 8px;padding:12px">
+    <div class="free-stats">
+     <div class="free-stat-item"><span>걸은 시간</span><b id="freeTime">00:00</b></div>
+     <div class="free-stat-item"><span>이동 거리</span><b id="freeDist">0.00 km</b></div>
+     <div class="free-stat-item"><span>평균 속도</span><b id="freeSpeed">0.0 km/h</b></div>
+    </div>
+    <div style="text-align:center"><span id="freeIntensity" class="intensity-pill light">산책 대기 중</span></div>
+    <button id="btnFreeToggle" class="cta" style="min-height:50px;font-size:18px">${CR.freeTracking?'산책 종료 및 저장':'코스 없이 바로 산책 시작'}</button>
+   </div>
+  </div>
+  <section class="map-frame" aria-labelledby="mapTitle">
+   <div class="map-frame-head">
+    <h2 id="mapTitle">지도 창</h2>
+    <div class="poi-toggles">
+     <button class="poi-btn ${CR.showToilets?'on':''}" id="toggleToilet">🚻 화장실</button>
+     <button class="poi-btn ${CR.showStores?'on':''}" id="toggleStore">🏪 편의점</button>
+    </div>
+   </div>
+   <div id="map" class="map" aria-label="지도"></div>
+   <div class="map-frame-foot"><span id="mapScrollHint">↕ 바깥 여백에서 스크롤</span><span id="mapProvider" role="status">지도 연결 중…</span></div>
+  </section>
+  <div class="course-results" id="courseResultsSec" ${CR.tab==='free'?'hidden':''}>
+   ${CR.setHome?'<button id="chome" disabled>이 곳을 기본 출발지로 저장</button>':''}
+   <div class="row course-build"><button id="cgo" disabled>코스 만들기</button><button class="ghost" id="crg" hidden>다시 만들기</button></div>
+   <div id="cch" class="chips"></div>
+   <p id="cs" role="status">지도를 불러오는 중…</p>
+   <div class="row course-start"><button id="cst" disabled>코스 선택 후 시작</button><button id="csave" class="ghost" hidden>저장</button></div>
+   <p id="routeSource" class="mut small" hidden></p>
+  </div>
+ </div>`;
  const vw=CR.view=(CR.view||0)+1,active=()=>vw===CR.view&&!!$('#pointHint');renderSavedCourses();$('#csave').onclick=()=>saveCourseDialog();$('#savedCourseClose').onclick=()=>$('#savedCourseMenu').open=false;$('#distanceClose').onclick=()=>$('#distanceMenu').open=false;$('#savedCourseMenu').ontoggle=e=>{if(e.currentTarget.open&&$('#distanceMenu'))$('#distanceMenu').open=false};$('#distanceMenu').ontoggle=e=>{if(e.currentTarget.open&&$('#savedCourseMenu'))$('#savedCourseMenu').open=false};
+ $('#tabAuto').onclick=()=>{CR.tab='auto';course()};
+ $('#tabPreset').onclick=()=>{CR.tab='preset';course()};
+ $('#tabFree').onclick=()=>{CR.tab='free';course()};
+ $('#toggleToilet').onclick=()=>{CR.showToilets=!CR.showToilets;$('#toggleToilet').classList.toggle('on',CR.showToilets);renderPois()};
+ $('#toggleStore').onclick=()=>{CR.showStores=!CR.showStores;$('#toggleStore').classList.toggle('on',CR.showStores);renderPois()};
+ app.querySelectorAll('[data-preset]').forEach(b=>{b.onclick=()=>{
+  const pid=b.dataset.preset;
+  const c=(SEOUL_COURSES||[]).find(x=>x.id===pid);
+  if(!c||!CR.map)return;
+  invalidateCourse();
+  CR.target={km:c.km,min:c.minutes,pace:r1(c.minutes/c.km),activity:CR.target.activity};
+  CR.start=[...c.start];
+  CR.end=c.separate?[...c.end]:null;
+  CR.separate=c.separate;
+  updateCoursePoints();
+  CR.cands=[{ll:c.ll.map(p=>[...p]),km:c.km,pointToPoint:c.separate,savedName:c.name,provider:'OSRM'}];
+  showCourses();
+  renderPois();
+ }});
+ if($('#btnFreeToggle'))$('#btnFreeToggle').onclick=toggleFreeTracking;
  if($('#chome'))$('#chome').onclick=saveHomeStart;
  $('#cfrom').onclick=()=>{CR.locating++;CR.picking='start';updateCoursePoints()};
  $('#cto').onclick=()=>{CR.locating++;CR.picking='end';updateCoursePoints()};
@@ -228,12 +304,107 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
   navigator.geolocation.getCurrentPosition(p=>{if(!active()||attempt!==CR.locating)return;const point=[p.coords.latitude,p.coords.longitude];if(!validPoint(point))return;setCoursePoint('start',point);CR.map.setView(point,16);if(CR.autoDraw){CR.autoDraw=false;draw()}},()=>{if(!active()||attempt!==CR.locating)return;CR.autoDraw=false;CR.picking='start';updateCoursePoints();$('#pointHint').textContent='현재 위치를 찾지 못했어요. 위치 권한을 확인하거나 지도를 눌러 출발점을 정해 주세요.'},{enableHighAccuracy:true,timeout:10000,maximumAge:60000})};
  CourseMaps.load().then(({api,provider})=>{const el=$('#map');if(!el||!active())return;
   if(CR.map){try{CR.map.remove()}catch(e){}CR.map=null}
-  CR.provider=provider;CR.api=api;CR.map=api.map(el,{zoomControl:true});if(provider==='osm')api.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(CR.map);CR.layer=api.layerGroup().addTo(CR.map);CR.points=api.layerGroup().addTo(CR.map);$('#mapProvider').textContent=provider==='naver'?'네이버 지도':'백업: OpenStreetMap';
+  CR.provider=provider;CR.api=api;CR.map=api.map(el,{zoomControl:true});if(provider==='osm')api.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(CR.map);CR.layer=api.layerGroup().addTo(CR.map);CR.points=api.layerGroup().addTo(CR.map);CR.poiLayer=api.layerGroup().addTo(CR.map);$('#mapProvider').textContent=provider==='naver'?'네이버 지도':'백업: OpenStreetMap';
   CR.map.setView(CR.start||[37.5665,126.978],CR.start?15:13);
   const fix=()=>{if(CR.map&&el.isConnected)CR.map.invalidateSize()};requestAnimationFrame(fix);setTimeout(fix,300);
   CR.map.on('click',e=>{if(!active())return;const point=[e.latlng.lat,e.latlng.lng];if(!validPoint(point))return;if(!CR.picking){$('#pointHint').textContent='바꿀 지점의 선택 버튼을 누른 뒤 지도를 눌러 주세요.';return}setCoursePoint(CR.picking,point)});
   $('#cloc').disabled=false;$('#cfrom').disabled=false;$('#cto').disabled=false;updateCoursePoints();$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.';renderSavedCourses();if(auto)begAuto();
  }).catch(()=>{if(active()){$('#mapProvider').textContent='지도를 불러오지 못했어요.';$('#cs').textContent='지도를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.';$('#pointHint').textContent='지도 연결 후 출발점과 귀환점을 선택할 수 있어요.'}})}
+
+function renderPois(){
+ if(!CR.map||!CR.poiLayer)return;
+ CR.poiLayer.clearLayers();
+ if(!CR.showToilets&&!CR.showStores)return;
+ const bounds=CR.map.raw&&CR.map.raw.getBounds?CR.map.raw.getBounds():null;
+ const inView=(lat,lng)=>{
+  if(!bounds)return true;
+  if(bounds.hasLatLng&&window.naver?.maps)return bounds.hasLatLng(new naver.maps.LatLng(lat,lng));
+  if(bounds.contains)return bounds.contains([lat,lng]);
+  return true;
+ };
+ if(CR.showToilets&&SEOUL_AMENITIES.toilets){
+  SEOUL_AMENITIES.toilets.forEach(t=>{
+   if(inView(t.lat,t.lng)){
+    CR.api.poiMarker([t.lat,t.lng],{className:'toilet',icon:'🚻',title:t.name}).addTo(CR.poiLayer).bindTooltip(t.name);
+   }
+  });
+ }
+ if(CR.showStores&&SEOUL_AMENITIES.stores){
+  SEOUL_AMENITIES.stores.forEach(s=>{
+   if(inView(s.lat,s.lng)){
+    CR.api.poiMarker([s.lat,s.lng],{className:'store',icon:'🏪',title:s.name}).addTo(CR.poiLayer).bindTooltip(s.name);
+   }
+  });
+ }
+}
+
+let freeTimerIv=null;
+function calcDistance(p1,p2){
+ const R=6371;const dLat=(p2[0]-p1[0])*Math.PI/180;const dLng=(p2[1]-p1[1])*Math.PI/180;
+ const a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(p1[0]*Math.PI/180)*Math.cos(p2[0]*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+ return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function toggleFreeTracking(){
+ if(CR.freeTracking){
+  CR.freeTracking=false;
+  if(CR.freeWatchId){navigator.geolocation.clearWatch(CR.freeWatchId);CR.freeWatchId=null}
+  if(freeTimerIv){clearInterval(freeTimerIv);freeTimerIv=null}
+  const elMin=Math.max(1,Math.round((Date.now()-CR.freeStartT)/60000));
+  const km=r1(CR.freeDist);
+  const avgSpeed=elMin>0?r1((km/(elMin/60))):0;
+  modal('<h2>🎉 산책을 마쳤어요!</h2><div class="free-stats" style="margin:16px 0"><div class="free-stat-item"><span>총 걸은 시간</span><b>' + elMin + '분</b></div><div class="free-stat-item"><span>총 이동 거리</span><b>' + km + ' km</b></div><div class="free-stat-item"><span>평균 속도</span><b>' + avgSpeed + ' km/h</b></div></div><p class="mut small">오늘 걸은 산책 기록이 주간 운동 실천에 저장돼요.</p>' + rpeUI(avgSpeed>=4.5?5:3) + '<button id="btnSaveFree">운동 기록에 저장</button><button class="ghost" id="btnCloseFree">닫기</button>');
+  bindRpe();
+  $('#btnCloseFree').onclick=close;
+  $('#btnSaveFree').onclick=()=>{
+   const rpe=+$('#rpe').value;
+   saveSess('빠르게 걷기',elMin,rpe,new Date(),rpe>=5?elMin:0);
+   close();
+   go('home');
+  };
+ }else{
+  if(!navigator.geolocation)return alert('위치 권한을 켜주세요');
+  CR.freeTracking=true;
+  CR.freePoints=[];
+  CR.freeDist=0;
+  CR.freeStartT=Date.now();
+  CR.freeLastPos=null;
+  if($('#btnFreeToggle'))$('#btnFreeToggle').textContent='산책 종료 및 저장';
+  if(freeTimerIv)clearInterval(freeTimerIv);
+  freeTimerIv=setInterval(()=>{
+   const sec=Math.floor((Date.now()-CR.freeStartT)/1000);
+   if($('#freeTime'))$('#freeTime').textContent=fmt(sec);
+   if($('#freeDist'))$('#freeDist').textContent=CR.freeDist.toFixed(2)+' km';
+   const kmH=sec>10?r1((CR.freeDist/(sec/3600))):0;
+   if($('#freeSpeed'))$('#freeSpeed').textContent=kmH+' km/h';
+   if($('#freeIntensity')){
+    if(kmH>=5.0){$('#freeIntensity').className='intensity-pill mod';$('#freeIntensity').textContent='✅ 중강도 속도 (시속 5km 이상)'}
+    else if(kmH>=3.5){$('#freeIntensity').className='intensity-pill light';$('#freeIntensity').textContent='가벼운 걸음 (조금 더 빠르게)'}
+    else{$('#freeIntensity').className='intensity-pill light';$('#freeIntensity').textContent='천천히 산책 중'}
+   }
+  },1000);
+  CR.freeWatchId=navigator.geolocation.watchPosition(p=>{
+   const pt=[p.coords.latitude,p.coords.longitude];
+   if(CR.freeLastPos){
+    const d=calcDistance(CR.freeLastPos,pt);
+    if(d>0.003&&d<0.5){
+     CR.freeDist+=d;
+     CR.freePoints.push(pt);
+     CR.freeLastPos=pt;
+     if(CR.map&&CR.layer){
+      CR.layer.clearLayers();
+      CR.api.polyline(CR.freePoints,{color:'#1f8a6a',weight:6,opacity:0.9}).addTo(CR.layer);
+      CR.map.setView(pt,16);
+     }
+    }
+   }else{
+    CR.freeLastPos=pt;
+    CR.freePoints.push(pt);
+    if(CR.map)CR.map.setView(pt,16);
+   }
+  },err=>{},{enableHighAccuracy:true,maximumAge:2000});
+ }
+}
+
 function validPoint(p){return Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<85&&Math.abs(p[1])<=180}
 function invalidateCourse(){drawing++;CR.savedId=null;if($('#csave'))$('#csave').hidden=true;if($('#routeSource'))$('#routeSource').hidden=true;CR.last=null;CR.err=true;CR.cands=[];if(CR.layer)CR.layer.clearLayers();if($('#cst')){$('#cst').disabled=true;$('#cst').textContent='코스 선택 후 시작'}if($('#cch'))$('#cch').innerHTML='';if($('#crg'))$('#crg').hidden=true;if($('#cs'))$('#cs').textContent='지점을 선택한 뒤 코스를 만들어 주세요.'}
 function setCoursePoint(which,point){if(!validPoint(point))return;CR.locating++;CR[which]=point;CR.seed=0;CR.picking=which==='start'&&CR.separate&&!CR.end?'end':null;invalidateCourse();updateCoursePoints()}
