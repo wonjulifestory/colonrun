@@ -205,7 +205,7 @@ function planCard(){const pd=planDays(),sm=sessMin(),ti=(new Date().getDay()+6)%
 function bindPlan(){app.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{const i=+b.dataset.pd;let d=planDays();d=d.includes(i)?d.filter(x=>x!==i):[...d,i];if(!d.length)return;if(S.weekPlan&&S.weekPlan.week===wk())S.weekPlan.days=d;S.planDays=d;S.goalSess=d.length;save();home()})}
 
 // ===== 지도 코스 (NAVER 우선, Leaflet + OSM 백업; OSRM / ORS 도보 경로) =====
-const CR={target:null,map:null,start:null,end:null,separate:false,picking:'start',layer:null,points:null,seed:0,locating:0,showToilets:false,showStores:false,poiLayer:null,tab:'auto',freeTracking:false,freeWatchId:null,freePoints:[],freeDist:0,freeStartT:0,freeLastPos:null};
+const CR={target:null,map:null,start:null,end:null,separate:false,picking:'start',layer:null,points:null,seed:0,locating:0,showToilets:false,showStores:false,poiLayer:null,tab:'auto',selectedPresetId:null,freeTracking:false,freeWatchId:null,freePoints:[],freeDist:0,freeStartT:0,freeLastPos:null};
 let SEOUL_COURSES=[], SEOUL_AMENITIES={toilets:[],stores:[]};
 fetch('/seoul_courses.json').then(r=>r.json()).then(j=>{SEOUL_COURSES=j}).catch(()=>{});
 fetch('/seoul_amenities.json').then(r=>r.json()).then(j=>{SEOUL_AMENITIES=j}).catch(()=>{});
@@ -242,7 +242,7 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
       {id:'seoul-forest',name:'서울숲 바람의 언덕 & 거울연못',desc:'숲길과 연못, 메타세쿼이아 산책길이 어우러진 도심 힐링 코스',km:2.01,minutes:20},
       {id:'seoul-olympic',name:'올림픽공원 몽촌토성 산책로',desc:'잔디 언덕과 흙길, 88호수를 감상하며 걷는 중강도 코스',km:2.67,minutes:27},
       {id:'seoul-cheonggye',name:'청계천 물길 산책로 (청계광장~동대문)',desc:'차도와 분리된 물길 옆 쾌적한 보행 전용 산책로',km:3.23,minutes:32}
-    ]).map(c=>`<div class="preset-card" data-preset="${c.id}"><div class="preset-head"><b>${esc(c.name)}</b><span class="badge">${c.km}km · 약 ${c.minutes}분</span></div><p>${esc(c.desc)}</p></div>`).join('')}
+    ]).map(c=>`<div class="preset-card ${(CR.selectedPresetId===c.id)?'selected':''}" data-preset="${c.id}"><div class="preset-head"><b>${esc(c.name)}</b><span class="badge">${c.km}km · 약 ${c.minutes}분</span></div><p>${esc(c.desc)}</p></div>`).join('')}
    </div>
   </div>
   <div id="tabContentFree" ${CR.tab==='free'?'':'hidden'}>
@@ -269,7 +269,7 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
   </section>
   <div class="course-results" id="courseResultsSec" ${CR.tab==='free'?'hidden':''}>
    ${CR.setHome?'<button id="chome" disabled>이 곳을 기본 출발지로 저장</button>':''}
-   <div class="row course-build"><button id="cgo" disabled>코스 만들기</button><button class="ghost" id="crg" hidden>다시 만들기</button></div>
+   <div class="row course-build" ${CR.tab==='preset'?'style="display:none"':''}><button id="cgo" disabled>코스 만들기</button><button class="ghost" id="crg" hidden>다시 만들기</button></div>
    <div id="cch" class="chips"></div>
    <p id="cs" role="status">지도를 불러오는 중…</p>
    <div class="row course-start"><button id="cst" disabled>코스 선택 후 시작</button><button id="csave" class="ghost" hidden>저장</button></div>
@@ -284,6 +284,8 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
  $('#toggleStore').onclick=()=>{CR.showStores=!CR.showStores;$('#toggleStore').classList.toggle('on',CR.showStores);renderPois()};
  app.querySelectorAll('[data-preset]').forEach(b=>{b.onclick=()=>{
   const pid=b.dataset.preset;
+  CR.selectedPresetId = pid;
+  app.querySelectorAll('[data-preset]').forEach(x=>x.classList.toggle('selected', x.dataset.preset===pid));
   const c=(SEOUL_COURSES||[]).find(x=>x.id===pid);
   if(!c||!CR.map)return;
   invalidateCourse();
@@ -295,6 +297,10 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
   CR.cands=[{ll:c.ll.map(p=>[...p]),km:c.km,pointToPoint:c.separate,savedName:c.name,provider:'OSRM'}];
   showCourses();
   renderPois();
+  const mapFrame = document.querySelector('.map-frame');
+  if(mapFrame){
+   mapFrame.scrollIntoView({behavior:'smooth', block:'start'});
+  }
  }});
  if($('#btnFreeToggle'))$('#btnFreeToggle').onclick=toggleFreeTracking;
  if($('#chome'))$('#chome').onclick=saveHomeStart;
