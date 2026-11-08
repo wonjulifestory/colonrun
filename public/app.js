@@ -284,8 +284,33 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
  $('#toggleStore').onclick=()=>{CR.showStores=!CR.showStores;$('#toggleStore').classList.toggle('on',CR.showStores);renderPois()};
  app.querySelectorAll('[data-preset]').forEach(b=>{b.onclick=()=>{
   const pid=b.dataset.preset;
+  const isAlreadySelected = (CR.selectedPresetId === pid && b.classList.contains('selected'));
+  const mapFrame = document.querySelector('.map-frame');
+  const courseResults = document.querySelector('#courseResultsSec');
+
+  if (isAlreadySelected) {
+    CR.selectedPresetId = null;
+    b.classList.remove('selected');
+    const container = document.querySelector('.course-screen');
+    if (container && mapFrame) {
+      container.appendChild(mapFrame);
+      if (courseResults) container.appendChild(courseResults);
+    }
+    return;
+  }
+
   CR.selectedPresetId = pid;
   app.querySelectorAll('[data-preset]').forEach(x=>x.classList.toggle('selected', x.dataset.preset===pid));
+
+  // 선택한 카드 바로 밑으로 지도 창과 코스 시작 영역 이동
+  if (b.nextElementSibling) {
+    b.parentNode.insertBefore(mapFrame, b.nextElementSibling);
+    if (courseResults) b.parentNode.insertBefore(courseResults, mapFrame.nextElementSibling);
+  } else {
+    b.parentNode.appendChild(mapFrame);
+    if (courseResults) b.parentNode.appendChild(courseResults);
+  }
+
   const c=(SEOUL_COURSES||[]).find(x=>x.id===pid);
   if(!c||!CR.map)return;
   invalidateCourse();
@@ -297,10 +322,10 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
   CR.cands=[{ll:c.ll.map(p=>[...p]),km:c.km,pointToPoint:c.separate,savedName:c.name,provider:'OSRM'}];
   showCourses();
   renderPois();
-  const mapFrame = document.querySelector('.map-frame');
-  if(mapFrame){
-   mapFrame.scrollIntoView({behavior:'smooth', block:'start'});
+  if (CR.map) {
+    try { CR.map.invalidateSize(); } catch {}
   }
+  b.scrollIntoView({behavior:'smooth', block:'nearest'});
  }});
  if($('#btnFreeToggle'))$('#btnFreeToggle').onclick=toggleFreeTracking;
  if($('#chome'))$('#chome').onclick=saveHomeStart;
