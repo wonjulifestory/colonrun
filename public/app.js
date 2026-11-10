@@ -242,7 +242,7 @@ function course(){if(!todayWorkout().minutes){go('home');return}const auto=CR.au
       {id:'seoul-forest',name:'서울숲 바람의 언덕 & 거울연못',desc:'숲길과 연못, 메타세쿼이아 산책길이 어우러진 도심 힐링 코스',km:2.01,minutes:20},
       {id:'seoul-olympic',name:'올림픽공원 몽촌토성 산책로',desc:'잔디 언덕과 흙길, 88호수를 감상하며 걷는 중강도 코스',km:2.67,minutes:27},
       {id:'seoul-cheonggye',name:'청계천 물길 산책로 (청계광장~동대문)',desc:'차도와 분리된 물길 옆 쾌적한 보행 전용 산책로',km:3.23,minutes:32}
-    ]).map(c=>`<div class="preset-card ${(CR.selectedPresetId===c.id)?'selected':''}" data-preset="${c.id}"><div class="preset-head"><b>${esc(c.name)}</b><span class="badge">${c.km}km · 약 ${c.minutes}분</span></div><p>${esc(c.desc)}</p></div>`).join('')}
+    ]).map(c=>`<div class="preset-card ${(CR.selectedPresetId===c.id)?'selected':''}" data-preset="${c.id}"><div class="preset-head"><b>${esc(c.name)}</b><span class="badge">${c.km}km · 약 ${c.minutes}분</span></div><p>${esc(c.desc)}</p>${c.tags&&c.tags.length?'<div class="preset-tags">'+c.tags.map(t=>'<span class="preset-tag">'+esc(t)+'</span>').join('')+'</div>':''}</div>`).join('')}
    </div>
   </div>
   <div id="tabContentFree" ${CR.tab==='free'?'':'hidden'}>
