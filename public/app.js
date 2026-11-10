@@ -182,9 +182,28 @@ function settings(){app.innerHTML=`<div class="card"><h2>설정 <small class="mu
  <label class="return-choice"><input id="cfh" type="checkbox">초급 걷기 코스를 현재 위치 기준으로 만들기</label><p class="small mut">기본 출발지: ${validPoint(S.homeStart)?'저장됨 (현재 위치를 쓰지 않을 때 사용)':'아직 없음'}</p><button class="ghost" id="hs">출발지를 지도에서 정하기</button>
  <label>나이</label><input id="ag" type="number" value="${S.age}"><label>안정 시 심박수 (선택)</label><input id="rs" type="number" value="${esc(S.rest)}">
  <label>주간 목표 (분)</label><input id="gm" type="number" value="${S.goalMin}"><label>주간 횟수 (회)</label><input id="gs" type="number" value="${S.goalSess}"><label>나의 빠르게 걷기 속도 (분/km)</label><input id="pc" type="number" step="0.5" value="${S.pace||10}"><button id="sv">저장</button></div>
- <div class="card"><button class="ghost" id="ex">기록·저장 코스 내보내기 (JSON)</button><button class="danger" id="rz">모든 데이터 지우기</button></div>`;
+ <div class="card" style="border:2px solid var(--pri);background:var(--pri-light)">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+    <div>
+      <b style="color:var(--pri);font-size:16px;display:block">📱 최신 버전 업데이트</b>
+      <p class="mut small" style="margin:2px 0 0">현재 버전: ${window.APPV||'?'}</p>
+    </div>
+    <button id="btnForceUpdate" style="width:auto;min-height:42px;font-size:14px;padding:6px 16px;margin:0">지금 갱신</button>
+  </div>
+</div><div class="card"><button class="ghost" id="ex">기록·저장 코스 내보내기 (JSON)</button><button class="danger" id="rz">모든 데이터 지우기</button></div>`;
  $('#th').value=S.theme;$('#mo').value=S.mode;$('#lv').value=S.level;$('#cfh').checked=S.courseFromHere===true;
- $('#hs').onclick=()=>{CR.setHome=true;CR.target=CR.target||defTarget();go('course')};
+ if($('#btnForceUpdate'))$('#btnForceUpdate').onclick=async()=>{
+  if('caches' in window){
+    const keys=await caches.keys();
+    await Promise.all(keys.map(k=>caches.delete(k)));
+  }
+  if('serviceWorker' in navigator){
+    const regs=await navigator.serviceWorker.getRegistrations();
+    for(const r of regs) await r.unregister();
+  }
+  location.href = location.origin + '/?v=' + Date.now();
+};
+$('#hs').onclick=()=>{CR.setHome=true;CR.target=CR.target||defTarget();go('course')};
  $('#sv').onclick=()=>{const age=Plan.number($('#ag').value,18,100,null),rest=$('#rs').value,gm=Plan.number($('#gm').value,10,600,null),gs=Plan.number($('#gs').value,1,7,null),gx=Plan.number($('#gx').value,1,30,null),bx=Plan.number($('#bx').value,0,120,null),pace=Plan.number($('#pc').value,5,20,null);
  if(!Number.isInteger(age)||(rest!==''&&Plan.number(rest,30,120,null)===null)||gm===null||!Number.isInteger(gs)||gx===null||bx===null||pace===null)return alert('입력 범위를 확인해 주세요: 나이 18–100, 심박수 30–120, 목표 10–600분, 1–7회, 추가 1–30 MET-시간, 평소 0–120 MET-시간, 속도 5–20분/km');
  Object.assign(S,{theme:$('#th').value,mode:$('#mo').value,level:$('#lv').value,courseFromHere:$('#cfh').checked,age,rest,goalMin:gm,goalSess:gs,goalMet:gx,baseMet:bx,baseSet:true,needBase:false,pace});S.planDays=null;S.weekPlan=null;CO=null;save();applyTheme();alert('저장했어요')};
@@ -628,4 +647,16 @@ function navTo(v){const m=$('#modal');if(!m.hidden){m.hidden=true;m.innerHTML=''
 document.querySelectorAll('nav button[data-v]').forEach(b=>b.addEventListener('click',()=>navTo(b.dataset.v)));
 document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal'&&!document.querySelector('#modal #a1'))close()});
 applyTheme();go('home');
+
+fetch('/version.json?t=' + Date.now()).then(r=>r.json()).then(j=>{
+  if(j&&j.v&&window.APPV&&j.v!==window.APPV){
+    if('caches' in window){
+      caches.keys().then(keys=>Promise.all(keys.map(k=>caches.delete(k))));
+    }
+    if('serviceWorker' in navigator){
+      navigator.serviceWorker.getRegistrations().then(regs=>{for(const r of regs)r.unregister()});
+    }
+    setTimeout(()=>location.reload(), 300);
+  }
+}).catch(()=>{});
 if('serviceWorker'in navigator){const had=!!navigator.serviceWorker.controller;let rl=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl&&!T.run&&!T.acc){rl=1;location.reload()}});navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
